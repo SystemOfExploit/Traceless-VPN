@@ -6,6 +6,8 @@
 #include <QStringList>
 #include <optional>
 
+class QRandomGenerator;
+
 namespace amnezia
 {
 
@@ -130,6 +132,8 @@ struct AwgProtocolConfig {
     static void tuneTp1Session(QJsonObject &client);
     static void tuneTp2Session(QJsonObject &client);
     static void tuneTp3Session(QJsonObject &client);
+    // Five CPS packets. Empty entries are not sent. I1-I5 do not have to match the server.
+    static QStringList makeTp3Camouflage(QRandomGenerator *rng = nullptr);
     bool isTp1() const;
     bool isTp2() const;
     bool isTp3() const;

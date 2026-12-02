@@ -17,13 +17,17 @@ TP3 is a Traceless profile based on AmneziaWG 3.1 (`amneziawg-go` 3.1.20261116).
 | Capability | AmneziaWG 3.1 | TP3 in Traceless |
 | --- | --- | --- |
 | Packet headers | Configurable H1–H4 ranges and optional header protection | Uses the standard H1–H4 values with mandatory cryptographic header protection, as recommended by AmneziaWG 3.1. Header protection is required and validated. |
-| Handshake camouflage | Supports I1–I5 special junk packets | The handshake initiation is shaped as a QUIC Initial packet: valid long-header structure, 1200-byte datagram. Random trailers further randomize handshake sizes. |
+| Handshake camouflage | Supports I1–I5 special junk packets | Each connection builds a new client-only chain. One packet is a QUIC Initial long header of 1200–1232 bytes with a varying connection ID and packet-number length; the other packets and the junk train change count and size. The payload is not a real QUIC crypto frame. Random trailers further randomize handshake sizes. |
 | Client keys | Supports a separate PSK for each peer | Traceless generates a separate PSK when it issues each client profile. |
 | Packet sizes | Supports configurable padding | Content padding of 0–8 bytes keeps overhead low while randomizing sizes. The client calculates the tunnel MTU from the network interface MTU, whether the outer tunnel uses IPv4 or IPv6, and the TP3 overhead, reducing fragmentation. |
 | Handshake timing | Configurable retry interval and attempt count | Retry interval of 2–3 seconds, MaxHandshakeAttempts 8–12 for faster failover. RekeyAfter 80–100 s and RejectAfter 120–150 s rotate encryption keys more frequently. Cookie-based flood protection stays enabled. |
 | Fallback connection | The AmneziaWG tunnel uses UDP | Supported desktop builds of Traceless can fall back to a separate XRay REALITY connection over TCP. |
 
 **TCP fallback** requires an XRay REALITY profile on the same server and both Kill Switch modes to be off. With fallback available, the client gives the initial TP3 handshake up to 8 seconds over UDP before it starts switching.
+
+## What is new in 5.1.1.14
+
+- **Per-session handshake camouflage.** TP3 no longer sends one fixed QUIC-shaped packet. The client builds a new I1–I5 chain and junk-train size on every connection. Existing servers do not need a reinstall; issued keys stay valid. A DPI that checks a real QUIC Initial will still see that the payload does not decrypt.
 
 ## What is new in 5.1.1.13
 

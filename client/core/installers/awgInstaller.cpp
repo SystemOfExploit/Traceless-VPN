@@ -45,7 +45,12 @@ ContainerConfig AwgInstaller::generateConfig(DockerContainer container, int port
             server.keepaliveTimeout = protocols::awg::tp3KeepaliveTimeout;
             server.maxHandshakeAttempts = protocols::awg::tp3MaxHandshakeAttempts;
             server.tracelessProfile = protocols::awg::tp3Profile;
-            server.specialJunk1 = protocols::awg::tp3HandshakeCamouflage;
+            const auto camouflage = AwgProtocolConfig::makeTp3Camouflage();
+            server.specialJunk1 = camouflage.value(0);
+            server.specialJunk2 = camouflage.value(1);
+            server.specialJunk3 = camouflage.value(2);
+            server.specialJunk4 = camouflage.value(3);
+            server.specialJunk5 = camouflage.value(4);
             server.randomTrailers = protocols::awg::awgBoolOn;
             server.disableCookies.clear();
         }

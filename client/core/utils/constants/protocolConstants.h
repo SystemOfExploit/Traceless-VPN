@@ -326,6 +326,7 @@ namespace amnezia
             constexpr char tp3KeepaliveTimeout[] = "4-10";
             constexpr char tp3MaxHandshakeAttempts[] = "8-12";
             constexpr char tp3PersistentKeepAlive[] = "15-24";
+            // Legacy fixed Initial. A universal signature, so it is not sent. Kept as a parse-failure fallback.
             constexpr char tp3HandshakeCamouflage[] = "<b 0xc3><b 0x00000001><b 0x08><r 8><b 0x00><b 0x00><b 0x449e><r 4><r 1178>";
 
             constexpr char awgV1_5[] = "1.5";
