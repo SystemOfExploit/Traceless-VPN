@@ -56,6 +56,7 @@ QString amnezia::scriptName(SharedScriptType type)
     case SharedScriptType::build_container: return QLatin1String("build_container.sh");
     case SharedScriptType::remove_container: return QLatin1String("remove_container.sh");
     case SharedScriptType::remove_all_containers: return QLatin1String("remove_all_containers.sh");
+    case SharedScriptType::remove_legacy_vpn_containers: return QLatin1String("remove_legacy_vpn_containers.sh");
     case SharedScriptType::setup_host_firewall: return QLatin1String("setup_host_firewall.sh");
     case SharedScriptType::check_connection: return QLatin1String("check_connection.sh");
     case SharedScriptType::check_server_is_busy: return QLatin1String("check_server_is_busy.sh");
@@ -75,7 +76,7 @@ QString amnezia::scriptName(ProtocolScriptType type)
     case ProtocolScriptType::openvpn_template: return QLatin1String("template.ovpn");
     case ProtocolScriptType::wireguard_template: return QLatin1String("template.conf");
     case ProtocolScriptType::awg_template: return QLatin1String("template.conf");
-    case ProtocolScriptType::upgrade_tp2: return QLatin1String("upgrade_tp2.sh");
+    case ProtocolScriptType::upgrade_tp3: return QLatin1String("upgrade_tp3.sh");
     default: return QString();
     }
 }
@@ -258,13 +259,15 @@ amnezia::ScriptVars amnezia::genAwgVars(const ContainerConfig &containerConfig)
         vars.append({ { "$SPECIAL_JUNK_4", config.specialJunk4 } });
         vars.append({ { "$SPECIAL_JUNK_5", config.specialJunk5 } });
 
-        const QString keepAlive = config.isTraceless()
-                ? QString(protocols::awg::tp1PersistentKeepAlive)
-                : (config.hasAwg3Params() ? QString(protocols::awg::defaultPersistentKeepAlive)
-                                          : QString(protocols::wireguard::defaultPersistentKeepAlive));
+        const QString keepAlive = config.isTp3()
+                ? QString(protocols::awg::tp3PersistentKeepAlive)
+                : (config.isTraceless() ? QString(protocols::awg::tp1PersistentKeepAlive)
+                                        : (config.hasAwg3Params() ? QString(protocols::awg::defaultPersistentKeepAlive)
+                                                                  : QString(protocols::wireguard::defaultPersistentKeepAlive)));
         vars.append({ { "$PERSISTENT_KEEPALIVE", keepAlive } });
 
-        vars.append({ { "$TRACELESS_PROFILE", config.isTp2() ? QString(protocols::awg::tp2Profile) : QString() } });
+        vars.append({ { "$TRACELESS_PROFILE", config.isTp3() ? QString(protocols::awg::tp3Profile)
+                                                             : (config.isTp2() ? QString(protocols::awg::tp2Profile) : QString()) } });
         vars.append({ { "$HEADER_PROTECTION_KEY", config.headerProtectionKey } });
         vars.append({ { "$CONTENT_PADDING_ADDITION", config.contentPaddingAddition } });
         vars.append({ { "$REKEY_AFTER_TIME", config.rekeyAfterTime } });

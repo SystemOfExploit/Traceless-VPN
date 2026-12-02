@@ -207,9 +207,12 @@ ErrorCode ConnectionController::prepareConnection(const QString &serverId,
     }
 
     const auto *preparedAwg = containerConfigModel.getAwgProtocolConfig();
-    if (preparedAwg && !preparedAwg->serverConfig.tracelessProfile.isEmpty()
-        && (!preparedAwg->serverConfig.isTp2() || !preparedAwg->hasValidTp2ClientSettings())) {
-        return ErrorCode::Tp2ConfigInvalid;
+    if (preparedAwg && !preparedAwg->serverConfig.tracelessProfile.isEmpty()) {
+        const bool validTraceless = (preparedAwg->serverConfig.isTp3() && preparedAwg->hasValidTp3ClientSettings())
+                || (preparedAwg->serverConfig.isTp2() && preparedAwg->hasValidTp2ClientSettings());
+        if (!validTraceless) {
+            return ErrorCode::Tp2ConfigInvalid;
+        }
     }
 
     vpnConfiguration = createConnectionConfiguration(dns, isApiConfig, hostName, description, configVersion,
@@ -244,7 +247,7 @@ ErrorCode ConnectionController::prepareConnection(const QString &serverId,
     }
 #endif
 
-    if (preparedAwg && preparedAwg->serverConfig.isTp2()
+    if (preparedAwg && (preparedAwg->serverConfig.isTp2() || preparedAwg->serverConfig.isTp3())
         && vpnConfiguration.value(ProtocolUtils::key_proto_config_data(Proto::Awg)).toObject()
                    .value(configKey::mtu).toString() == QLatin1String("0")) {
         return ErrorCode::Tp2ConfigInvalid;
@@ -349,9 +352,8 @@ QJsonObject ConnectionController::createConnectionConfiguration(const QPair<QStr
         const auto *awg = containerConfig.getAwgProtocolConfig();
         if (container == DockerContainer::Awg2 && awg && awg->isTraceless()) {
             const auto configuredHost = vpnConfigData.value(configKey::hostName).toString();
-            const QHostAddress endpoint(awg->serverConfig.isTp2()
-                                                ? NetworkUtilities::getIPAddress(configuredHost)
-                                                : configuredHost);
+            const bool modernTraceless = awg->serverConfig.isTp2() || awg->serverConfig.isTp3();
+            const QHostAddress endpoint(modernTraceless ? NetworkUtilities::getIPAddress(configuredHost) : configuredHost);
             int interfaceMtu = 0;
 #ifdef Q_OS_WIN
             if (endpoint.protocol() == QAbstractSocket::IPv4Protocol) {
@@ -368,7 +370,12 @@ QJsonObject ConnectionController::createConnectionConfiguration(const QPair<QStr
             const int requestedMtu = vpnConfigData.value(configKey::mtu).toString().toInt();
             const bool ipv6Endpoint = family != QAbstractSocket::IPv4Protocol;
             int mtu;
-            if (awg->serverConfig.isTp2()) {
+            if (awg->serverConfig.isTp3()) {
+                AwgProtocolConfig::tuneTp3Session(vpnConfigData);
+                mtu = AwgProtocolConfig::tp3TunnelMtu(interfaceMtu, requestedMtu, ipv6Endpoint,
+                                                      vpnConfigData.value(configKey::transportPacketJunkSize).toString(),
+                                                      vpnConfigData.value(configKey::contentPaddingAddition).toString());
+            } else if (awg->serverConfig.isTp2()) {
                 mtu = AwgProtocolConfig::tp2TunnelMtu(interfaceMtu, requestedMtu, ipv6Endpoint,
                                                       vpnConfigData.value(configKey::transportPacketJunkSize).toString(),
                                                       vpnConfigData.value(configKey::contentPaddingAddition).toString());

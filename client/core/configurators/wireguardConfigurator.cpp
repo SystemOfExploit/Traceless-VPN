@@ -182,10 +182,13 @@ WireguardConfigurator::ConnectionData WireguardConfigurator::prepareWireguardCon
     }
 
     if (container == DockerContainer::Awg2 && awgServerConfig
-        && !awgServerConfig->tracelessProfile.isEmpty()
-        && (!awgServerConfig->isTp2() || !awgServerConfig->hasValidTp2Settings())) {
-        errorCode = ErrorCode::Tp2ConfigInvalid;
-        return connData;
+        && !awgServerConfig->tracelessProfile.isEmpty()) {
+        const bool validTraceless = (awgServerConfig->isTp3() && awgServerConfig->hasValidTp3Settings())
+                || (awgServerConfig->isTp2() && awgServerConfig->hasValidTp2Settings());
+        if (!validTraceless) {
+            errorCode = ErrorCode::Tp2ConfigInvalid;
+            return connData;
+        }
     }
 
     if (container == DockerContainer::Awg2 && awgServerConfig && awgServerConfig->isTraceless()) {
@@ -300,7 +303,9 @@ ProtocolConfig WireguardConfigurator::createConfig(const ServerCredentials &cred
     clientConfig.presharedKey = connData.pskKey;
     clientConfig.clientId = connData.clientPubKey;
     clientConfig.allowedIps = QStringList { "0.0.0.0/0", "::/0" };
-    if (awgServerConfig && awgServerConfig->isTraceless()) {
+    if (awgServerConfig && awgServerConfig->isTp3()) {
+        clientConfig.persistentKeepAlive = protocols::awg::tp3PersistentKeepAlive;
+    } else if (awgServerConfig && awgServerConfig->isTraceless()) {
         clientConfig.persistentKeepAlive = protocols::awg::tp1PersistentKeepAlive;
     } else if (awgServerConfig && awgServerConfig->hasAwg3Params()) {
         clientConfig.persistentKeepAlive = protocols::awg::defaultPersistentKeepAlive;

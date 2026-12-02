@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-MIGRATION = Path(__file__).resolve().parents[1] / "server_scripts/awg/upgrade_tp2.sh"
+MIGRATION = Path(__file__).resolve().parents[1] / "server_scripts/awg/upgrade_tp3.sh"
 
 INTERFACE = """[Interface]
 PrivateKey = server-private
@@ -47,7 +47,7 @@ awg() {
             if [ "$next" = 30-40 ] && [ "$MODE" = rollback-fails ]; then
                 return 1
             fi
-            if [ "$next" = 12-16 ] && [ "$MODE" = concurrent ]; then
+            if [ "$next" = 8-12 ] && [ "$MODE" = concurrent ]; then
                 cat "$root/new-peer" >> "$root/awg0.conf"
             fi
             awk -v next_value="$next" '
@@ -55,7 +55,7 @@ awg() {
                 { print }
             ' "$root/live" > "$root/live.next"
             mv -f "$root/live.next" "$root/live"
-            if [ "$next" = 12-16 ]; then
+            if [ "$next" = 8-12 ]; then
                 case "$MODE" in
                     apply-fails|rollback-fails) return 1 ;;
                     peer-order) cp "$root/reordered" "$root/live" ;;
@@ -79,7 +79,7 @@ class UpgradeTests(unittest.TestCase):
         self.config.write_text(self.original, newline="\n")
         self.live.write_text(self.original, newline="\n")
         (self.root / "new-peer").write_text(THIRD_PEER, newline="\n")
-        reordered = INTERFACE.replace("30-40", "12-16") + SECOND_PEER + FIRST_PEER
+        reordered = INTERFACE.replace("30-40", "8-12") + SECOND_PEER + FIRST_PEER
         (self.root / "reordered").write_text(reordered, newline="\n")
         path = self.root.as_posix().replace("'", "'\"'\"'")
         script = MIGRATION.read_text().replace("root=/opt/amnezia/awg", "root='" + path + "'", 1)
@@ -91,19 +91,19 @@ class UpgradeTests(unittest.TestCase):
                               timeout=15, env={**os.environ, "MODE": mode})
 
     def test_upgrade_preserves_every_peer_and_is_idempotent(self):
-        expected = self.original.replace("30-40", "12-16")
+        expected = self.original.replace("30-40", "8-12")
         for _ in range(2):
             result = self.run_upgrade()
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.strip(), "TP2_UPGRADED")
+            self.assertEqual(result.stdout.strip(), "TP3_UPGRADED")
             self.assertEqual(self.config.read_text(), expected)
             self.assertEqual(self.live.read_text(), expected)
-            self.assertEqual(self.profile.read_text().strip(), "TP2")
+            self.assertEqual(self.profile.read_text().strip(), "TP3")
 
     def test_peer_order_does_not_affect_validation(self):
         result = self.run_upgrade("peer-order")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("TP2_UPGRADED", result.stdout)
+        self.assertIn("TP3_UPGRADED", result.stdout)
 
     def test_partial_apply_is_rolled_back(self):
         result = self.run_upgrade("apply-fails")
@@ -115,7 +115,7 @@ class UpgradeTests(unittest.TestCase):
     def test_rollback_failure_is_reported(self):
         result = self.run_upgrade("rollback-fails")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("TP2_ROLLBACK_FAILED", result.stdout)
+        self.assertIn("TP3_ROLLBACK_FAILED", result.stdout)
         self.assertEqual(self.config.read_text(), self.original)
         self.assertFalse(self.profile.exists())
 

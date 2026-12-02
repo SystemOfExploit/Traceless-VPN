@@ -407,7 +407,9 @@ bool ServersUiController::serverHasOutdatedAwgContainer(const QString &serverId)
             continue;
         }
         if (const auto* awgConfig = it->getAwgProtocolConfig()) {
-            if (awgConfig->serverConfig.protocolVersion != protocols::awg::awgV3) {
+            if (container == DockerContainer::Awg
+                || awgConfig->serverConfig.protocolVersion != protocols::awg::awgV3
+                || (container == DockerContainer::Awg2 && !awgConfig->serverConfig.isTp3())) {
                 return true;
             }
         }
@@ -437,7 +439,9 @@ bool ServersUiController::isContainerOutdatedAwg(int containerIndex) const
         return false;
     }
     if (const auto* awgConfig = it->getAwgProtocolConfig()) {
-        return awgConfig->serverConfig.protocolVersion != protocols::awg::awgV3;
+        return container == DockerContainer::Awg
+                || awgConfig->serverConfig.protocolVersion != protocols::awg::awgV3
+                || (container == DockerContainer::Awg2 && !awgConfig->serverConfig.isTp3());
     }
     return false;
 }

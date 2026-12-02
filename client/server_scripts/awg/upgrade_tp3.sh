@@ -5,7 +5,7 @@ root=/opt/amnezia/awg
 config="$root/awg0.conf"
 profile="$root/traceless-profile"
 lock="$root/.traceless-upgrade"
-target=12-16
+target=8-12
 
 [ -f "$config" ] && [ ! -L "$config" ] && [ ! -L "$profile" ] || exit 1
 if ! mkdir "$lock"; then
@@ -36,7 +36,7 @@ cleanup() {
         fi
     fi
     if [ "$rollback_failed" = 1 ]; then
-        printf '%s\n' TP2_ROLLBACK_FAILED
+        printf '%s\n' TP3_ROLLBACK_FAILED
         result=1
     fi
     if [ -n "$work" ]; then
@@ -73,7 +73,7 @@ stable_settings() {
     rm -f "$2.unsorted"
 }
 
-work=$(mktemp -d "$root/.tp2.XXXXXXXX")
+work=$(mktemp -d "$root/.tp3.XXXXXXXX")
 cp -p "$config" "$work/original"
 awg showconf awg0 > "$work/live"
 
@@ -91,22 +91,22 @@ case "$(interface_value "$work/live" DisableCookies)" in ''|off|false|no|0) ;; *
 
 stored=$(interface_value "$work/original" MaxHandshakeAttempts)
 running=$(interface_value "$work/live" MaxHandshakeAttempts)
-case "$stored" in 30-40|"$target") ;; *) exit 1 ;; esac
-case "$running" in 30-40|"$target") ;; *) exit 1 ;; esac
+case "$stored" in 30-40|12-16|"$target") ;; *) exit 1 ;; esac
+case "$running" in 30-40|12-16|"$target") ;; *) exit 1 ;; esac
 
-if [ -f "$profile" ] && [ "$(cat "$profile")" != TP2 ]; then
-    exit 1
+if [ -f "$profile" ]; then
+    case "$(cat "$profile")" in TP2|TP3) ;; *) exit 1 ;; esac
 fi
 
 printf '[Interface]\nMaxHandshakeAttempts = %s\n' "$target" > "$work/upgrade.conf"
 printf '[Interface]\nMaxHandshakeAttempts = %s\n' "$running" > "$work/rollback.conf"
-printf 'TP2\n' > "$work/profile"
+printf 'TP3\n' > "$work/profile"
 
 if [ "$stored" != "$target" ]; then
     awk -v target="$target" '
         /^\[/ { in_interface = ($0 == "[Interface]") }
         in_interface && /^[[:space:]]*MaxHandshakeAttempts[[:space:]]*=/ {
-            sub(/=[[:space:]]*30-40/, "= " target)
+            sub(/=[[:space:]]*(30-40|12-16)/, "= " target)
         }
         { print }
     ' "$work/original" > "$work/next"
@@ -132,5 +132,5 @@ if [ "$stored" != "$target" ]; then
 fi
 mv -f "$work/profile" "$profile"
 committed=1
-printf '%s\n' TP2_UPGRADED
+printf '%s\n' TP3_UPGRADED
 

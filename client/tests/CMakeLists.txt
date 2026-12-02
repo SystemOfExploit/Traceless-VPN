@@ -474,7 +474,7 @@ enable_testing()
 if(UNIX AND NOT ANDROID AND NOT IOS)
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
-        add_test(NAME Tp2UpgradeTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/testTp2Upgrade.py")
+        add_test(NAME Tp3UpgradeTest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/testTp3Upgrade.py")
     endif()
 endif()
 

@@ -89,7 +89,9 @@ Component.prototype.createOperations = function()
         }
 
         let pu_path = installer.value("TargetDir").replace(/\//g, '\\') + "\\"
-        component.addElevatedOperation("Execute", pu_path + "Traceless-Service-Remove.exe", "--register",
+        component.addElevatedOperation("Execute",
+                                       ["sc", "create", serviceName(), "binpath=", pu_path + serviceName() + ".exe",
+                                        "start=", "auto", "depend=", "BFE/nsi"],
                                        "UNDOEXECUTE", "cmd", "/c", pu_path + "post_uninstall.cmd");
         component.addElevatedOperation("Execute", "cmd", "/c", pu_path + "post_install.cmd");
     } else if (runningOnMacOS()) {
@@ -113,14 +115,6 @@ Component.prototype.installationFinished = function()
 
         if (runningOnWindows()) {
             command = "@TargetDir@/" + appExecutableFileName()
-
-            if (installer.isInstaller()) {
-                var cleanup = installer.execute("@TargetDir@/Traceless-Service-Remove.exe",
-                                                ["--cleanup-install-entries", installer.value("ProductUUID")]);
-                if (Number(cleanup[1]) !== 0) {
-                    console.log("Traceless uninstall entry cleanup returned " + cleanup[1]);
-                }
-            }
 
             var status1 = installer.execute("net", ["start", serviceName()])
             console.log(("%1 started with status: %2 ").arg(serviceName()).arg(status1))

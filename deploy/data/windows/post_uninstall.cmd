@@ -6,9 +6,13 @@ set "SYS_APP_DIR=%ProgramData%\Traceless"
 set "SYS_LOG_DIR=%SYS_APP_DIR%\log"
 set "SYS_LOG_FILE=%SYS_LOG_DIR%\Traceless-service.log"
 
+timeout /t 1
+sc stop Traceless-service
+sc delete Traceless-service
+sc stop AmneziaWGTunnel$Traceless
+sc delete AmneziaWGTunnel$Traceless
+taskkill /IM "Traceless-service.exe" /F
 taskkill /IM "Traceless.exe" /F
-"%~dp0Traceless-Service-Remove.exe" --quiet
-if errorlevel 1 exit /b %errorlevel%
 
 rem Delete the service log file under ProgramData
 if exist "%SYS_LOG_FILE%" del /F /Q "%SYS_LOG_FILE%"

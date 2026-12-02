@@ -27,7 +27,7 @@ PageType {
     Connections {
         target: InstallController
 
-        function onTp2HostKeyReady(serverId, containerIndex, fingerprint) {
+        function onTp3HostKeyReady(serverId, containerIndex, fingerprint) {
             if (root.pendingUpgradeServerId !== serverId) {
                 return
             }
@@ -38,19 +38,19 @@ PageType {
             }
 
             Dialogs.askQuestion(
-                qsTr("Update protocol to TP2?"),
+                qsTr("Update protocol to TP3?"),
                 qsTr("Existing connection keys will remain valid. Verify this SSH fingerprint with your server before updating.\n\n%1").arg(fingerprint),
                 qsTr("Update"), qsTr("Cancel"),
                 function() {
                     root.pendingUpgradeServerId = serverId
                     PageController.showBusyIndicator(true)
-                    InstallController.upgradeTp2(serverId, containerIndex, fingerprint)
+                    InstallController.upgradeTp3(serverId, containerIndex, fingerprint)
                 },
                 function() {}
             )
         }
 
-        function onTp2UpgradeFinished(serverId, success) {
+        function onTp3UpgradeFinished(serverId, success) {
             if (root.pendingUpgradeServerId !== serverId) {
                 return
             }
@@ -58,7 +58,7 @@ PageType {
             PageController.showBusyIndicator(false)
             if (success) {
                 root.upgradedServerId = serverId
-                PageController.showNotificationMessage(qsTr("Server upgraded to TP2"))
+                PageController.showNotificationMessage(qsTr("Server upgraded to TP3"))
             }
         }
     }
@@ -91,7 +91,7 @@ PageType {
                 visible: root.isOutdatedAwgContainer
 
                 variant: NotificationType.Warning
-                text: qsTr("AWG 2.0 is outdated and does not include the latest security improvements, but it will continue to work. Install TP2 on the server to switch to the current profile.")
+                text: qsTr("This AWG/TP installation is outdated and does not include the TP3 security and performance improvements, but it will continue to work. Reinstall the protocol or use the TP3 upgrade when available.")
             }
         }
 
@@ -158,17 +158,17 @@ PageType {
 
                 visible: root.upgradedServerId !== ServersUiController.processedServerId
                          && ServersUiController.isProcessedServerHasWriteAccess()
-                         && InstallController.canUpgradeTp2(ServersUiController.processedServerId,
+                         && InstallController.canUpgradeTp3(ServersUiController.processedServerId,
                                                            ServersUiController.processedContainerIndex)
                 enabled: root.pendingUpgradeServerId === ""
-                text: qsTr("Update protocol to TP2")
+                text: qsTr("Update protocol to TP3")
                 trailingIconSource: "qrc:/images/controls/chevron-right.svg"
 
                 onClicked: {
                     const serverId = ServersUiController.processedServerId
                     root.pendingUpgradeServerId = serverId
                     PageController.showBusyIndicator(true)
-                    InstallController.inspectTp2HostKey(serverId, ServersUiController.processedContainerIndex)
+                    InstallController.inspectTp3HostKey(serverId, ServersUiController.processedContainerIndex)
                 }
             }
 

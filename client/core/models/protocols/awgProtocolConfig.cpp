@@ -2,6 +2,7 @@
 
 #include <QRegularExpression>
 #include <array>
+#include <initializer_list>
 #include <limits>
 
 #include <QJsonDocument>
@@ -118,6 +119,14 @@ namespace
 
         const auto paddingRange = parseNumericRange(contentPadding);
         return contentPadding.isEmpty() || (paddingRange && paddingRange->maximum <= std::numeric_limits<quint16>::max());
+    }
+
+    bool validTp3WireSettings(const QStringList &headers, const QStringList &paddings, const QString &headerKey,
+                              const QString &contentPadding, const QString &disableCookies)
+    {
+        const auto paddingRange = parseNumericRange(contentPadding);
+        return validTp2WireSettings(headers, paddings, headerKey, contentPadding, disableCookies)
+                && paddingRange && paddingRange->maximum <= std::numeric_limits<quint16>::max();
     }
 }
 
@@ -544,6 +553,12 @@ int AwgProtocolConfig::tp2TunnelMtu(int linkMtu, int requestedMtu, bool ipv6Endp
     return mtu >= minimumIpv4Mtu ? mtu : 0;
 }
 
+int AwgProtocolConfig::tp3TunnelMtu(int linkMtu, int requestedMtu, bool ipv6Endpoint, const QString &s4,
+                                    const QString &contentPadding)
+{
+    return tp2TunnelMtu(linkMtu, requestedMtu, ipv6Endpoint, s4, contentPadding);
+}
+
 void AwgProtocolConfig::tuneTp1Session(QJsonObject &client)
 {
     const auto text = [&client](QLatin1String key) {
@@ -589,9 +604,65 @@ void AwgProtocolConfig::tuneTp2Session(QJsonObject &client)
     }
 }
 
+void AwgProtocolConfig::tuneTp3Session(QJsonObject &client)
+{
+    const auto value = [&client](QLatin1String key) { return client.value(key).toString().trimmed(); };
+    const auto replaceIf = [&client](QLatin1String key, std::initializer_list<const char *> oldValues, const char *newValue) {
+        const QString current = client.value(key).toString().trimmed();
+        bool matches = current.isEmpty();
+        for (const char *oldValue : oldValues) {
+            matches = matches || current == QLatin1String(oldValue);
+        }
+        if (matches) {
+            client[key] = QLatin1String(newValue);
+        }
+    };
+
+    replaceIf(configKey::junkPacketCount,
+              { protocols::awg::defaultJunkPacketCount, protocols::awg::tp1JunkPacketCount },
+              protocols::awg::tp3JunkPacketCount);
+    replaceIf(configKey::junkPacketMinSize, { protocols::awg::defaultJunkPacketMinSize },
+              protocols::awg::tp3JunkPacketMinSize);
+    replaceIf(configKey::junkPacketMaxSize, { protocols::awg::defaultJunkPacketMaxSize },
+              protocols::awg::tp3JunkPacketMaxSize);
+    replaceIf(configKey::contentPaddingAddition,
+              { protocols::awg::tp1ContentPadding, protocols::awg::defaultContentPaddingAddition },
+              protocols::awg::tp3ContentPaddingAddition);
+    replaceIf(configKey::rekeyAfterTime, { protocols::awg::defaultRekeyAfterTime },
+              protocols::awg::tp3RekeyAfterTime);
+    replaceIf(configKey::rekeyTimeout,
+              { protocols::awg::defaultRekeyTimeout, protocols::awg::tp1RekeyTimeout },
+              protocols::awg::tp3RekeyTimeout);
+    replaceIf(configKey::rejectAfterTime, { protocols::awg::defaultRejectAfterTime },
+              protocols::awg::tp3RejectAfterTime);
+    replaceIf(configKey::keepaliveTimeout, { protocols::awg::defaultKeepaliveTimeout },
+              protocols::awg::tp3KeepaliveTimeout);
+    replaceIf(configKey::maxHandshakeAttempts,
+              { protocols::awg::defaultMaxHandshakeAttempts, protocols::awg::tp1MaxHandshakeAttempts,
+                protocols::awg::tp2MaxHandshakeAttempts },
+              protocols::awg::tp3MaxHandshakeAttempts);
+    replaceIf(configKey::persistentKeepAlive,
+              { protocols::awg::defaultPersistentKeepAlive, protocols::awg::tp1PersistentKeepAlive },
+              protocols::awg::tp3PersistentKeepAlive);
+
+    if (value(configKey::specialJunk1).isEmpty()) {
+        client[configKey::specialJunk1] = QLatin1String(protocols::awg::tp3HandshakeCamouflage);
+    }
+}
+
+bool AwgProtocolConfig::isTp2() const
+{
+    return serverConfig.isTp2();
+}
+
+bool AwgProtocolConfig::isTp3() const
+{
+    return serverConfig.isTp3();
+}
+
 bool AwgProtocolConfig::isTraceless() const
 {
-    return serverConfig.isTp2() || isTp1();
+    return serverConfig.isTraceless() || isTp1();
 }
 
 bool AwgProtocolConfig::hasValidTp2ClientSettings() const
@@ -602,6 +673,20 @@ bool AwgProtocolConfig::hasValidTp2ClientSettings() const
 
     const auto &client = *clientConfig;
     return validKey(client.presharedKey) && validTp2WireSettings({client.initPacketMagicHeader, client.responsePacketMagicHeader,
+                                 client.underloadPacketMagicHeader, client.transportPacketMagicHeader},
+                                {client.initPacketJunkSize, client.responsePacketJunkSize,
+                                 client.cookieReplyPacketJunkSize, client.transportPacketJunkSize},
+                                client.headerProtectionKey, client.contentPaddingAddition, client.disableCookies);
+}
+
+bool AwgProtocolConfig::hasValidTp3ClientSettings() const
+{
+    if (!clientConfig) {
+        return false;
+    }
+
+    const auto &client = *clientConfig;
+    return validKey(client.presharedKey) && validTp3WireSettings({client.initPacketMagicHeader, client.responsePacketMagicHeader,
                                  client.underloadPacketMagicHeader, client.transportPacketMagicHeader},
                                 {client.initPacketJunkSize, client.responsePacketJunkSize,
                                  client.cookieReplyPacketJunkSize, client.transportPacketJunkSize},
@@ -644,7 +729,8 @@ void AwgProtocolConfig::clearClientConfig()
 
 bool AwgServerConfig::hasEqualServerSettings(const AwgServerConfig& other) const
 {
-    if (subnetAddress != other.subnetAddress || port != other.port || 
+    if (subnetAddress != other.subnetAddress || port != other.port || protocolVersion != other.protocolVersion
+        || tracelessProfile != other.tracelessProfile ||
         junkPacketCount != other.junkPacketCount ||
         junkPacketMinSize != other.junkPacketMinSize || junkPacketMaxSize != other.junkPacketMaxSize ||
         initPacketJunkSize != other.initPacketJunkSize || responsePacketJunkSize != other.responsePacketJunkSize ||
@@ -689,14 +775,28 @@ bool AwgServerConfig::isTp2() const
     return !isThirdPartyConfig && tracelessProfile == QLatin1String(protocols::awg::tp2Profile);
 }
 
+bool AwgServerConfig::isTp3() const
+{
+    return !isThirdPartyConfig && tracelessProfile == QLatin1String(protocols::awg::tp3Profile);
+}
+
 bool AwgServerConfig::isTraceless() const
 {
-    return isTp1() || isTp2();
+    return isTp1() || isTp2() || isTp3();
 }
 
 bool AwgServerConfig::hasValidTp2Settings() const
 {
     return validTp2WireSettings({initPacketMagicHeader, responsePacketMagicHeader,
+                                 underloadPacketMagicHeader, transportPacketMagicHeader},
+                                {initPacketJunkSize, responsePacketJunkSize,
+                                 cookieReplyPacketJunkSize, transportPacketJunkSize},
+                                headerProtectionKey, contentPaddingAddition, disableCookies);
+}
+
+bool AwgServerConfig::hasValidTp3Settings() const
+{
+    return validTp3WireSettings({initPacketMagicHeader, responsePacketMagicHeader,
                                  underloadPacketMagicHeader, transportPacketMagicHeader},
                                 {initPacketJunkSize, responsePacketJunkSize,
                                  cookieReplyPacketJunkSize, transportPacketJunkSize},

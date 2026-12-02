@@ -315,6 +315,18 @@ namespace amnezia
             constexpr int tp1UdpAttemptMs = 8000;
             constexpr char tp2Profile[] = "TP2";
             constexpr char tp2MaxHandshakeAttempts[] = "12-16";
+            constexpr char tp3Profile[] = "TP3";
+            constexpr char tp3JunkPacketCount[] = "4";
+            constexpr char tp3JunkPacketMinSize[] = "24";
+            constexpr char tp3JunkPacketMaxSize[] = "96";
+            constexpr char tp3ContentPaddingAddition[] = "0-8";
+            constexpr char tp3RekeyAfterTime[] = "80-100";
+            constexpr char tp3RekeyTimeout[] = "2-3";
+            constexpr char tp3RejectAfterTime[] = "120-150";
+            constexpr char tp3KeepaliveTimeout[] = "4-10";
+            constexpr char tp3MaxHandshakeAttempts[] = "8-12";
+            constexpr char tp3PersistentKeepAlive[] = "15-24";
+            constexpr char tp3HandshakeCamouflage[] = "<b 0xc3><b 0x00000001><b 0x08><r 8><b 0x00><b 0x00><b 0x449e><r 4><r 1178>";
 
             constexpr char awgV1_5[] = "1.5";
             constexpr char awgV2[] = "2";

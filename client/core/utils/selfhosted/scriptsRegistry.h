@@ -25,6 +25,7 @@ enum SharedScriptType {
     build_container,
     remove_container,
     remove_all_containers,
+    remove_legacy_vpn_containers,
     setup_host_firewall,
     check_connection,
     check_server_is_busy,
@@ -40,7 +41,7 @@ enum ProtocolScriptType {
     openvpn_template,
     wireguard_template,
     awg_template,
-    upgrade_tp2
+    upgrade_tp3
 };
 
 enum ClientScriptType {

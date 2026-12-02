@@ -5,6 +5,9 @@
 echo "Container startup"
 #ifconfig eth0:0 $SERVER_IP_ADDRESS netmask 255.255.255.255 up
 
+ulimit -n 51200 2>/dev/null || true
+sysctl -p /etc/sysctl.conf >/dev/null 2>&1 || true
+
 # kill daemons in case of restart
 awg-quick down /opt/amnezia/awg/awg0.conf
 

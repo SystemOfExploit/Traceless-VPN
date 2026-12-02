@@ -31,24 +31,22 @@ ContainerConfig AwgInstaller::generateConfig(DockerContainer container, int port
         awgConfig->serverConfig.protocolVersion = protocols::awg::awgV3;
         if (container == DockerContainer::Awg2) {
             auto &server = awgConfig->serverConfig;
-            const auto makeHeaderRange = [](int slot) {
-                constexpr int slotSize = 500000000;
-                constexpr int rangeWidth = 1024;
-                const int first = slot * slotSize + QRandomGenerator::system()->bounded(5, slotSize - rangeWidth);
-                return QString::number(first) + QLatin1Char('-') + QString::number(first + rangeWidth - 1);
-            };
-            server.initPacketMagicHeader = makeHeaderRange(0);
-            server.responsePacketMagicHeader = makeHeaderRange(1);
-            server.underloadPacketMagicHeader = makeHeaderRange(2);
-            server.transportPacketMagicHeader = makeHeaderRange(3);
-            server.junkPacketCount = protocols::awg::tp1JunkPacketCount;
-            server.junkPacketMinSize = QString::number(16);
-            server.contentPaddingAddition = protocols::awg::tp1ContentPadding;
-            server.rekeyTimeout = protocols::awg::tp1RekeyTimeout;
-            server.maxHandshakeAttempts = protocols::awg::tp2MaxHandshakeAttempts;
-            server.tracelessProfile = protocols::awg::tp2Profile;
-            server.specialJunk1 = protocols::awg::tp1HandshakeCamouflage;
-            server.randomTrailers.clear();
+            server.initPacketMagicHeader = protocols::awg::defaultInitPacketMagicHeader;
+            server.responsePacketMagicHeader = protocols::awg::defaultResponsePacketMagicHeader;
+            server.underloadPacketMagicHeader = protocols::awg::defaultUnderloadPacketMagicHeader;
+            server.transportPacketMagicHeader = protocols::awg::defaultTransportPacketMagicHeader;
+            server.junkPacketCount = protocols::awg::tp3JunkPacketCount;
+            server.junkPacketMinSize = protocols::awg::tp3JunkPacketMinSize;
+            server.junkPacketMaxSize = protocols::awg::tp3JunkPacketMaxSize;
+            server.contentPaddingAddition = protocols::awg::tp3ContentPaddingAddition;
+            server.rekeyAfterTime = protocols::awg::tp3RekeyAfterTime;
+            server.rekeyTimeout = protocols::awg::tp3RekeyTimeout;
+            server.rejectAfterTime = protocols::awg::tp3RejectAfterTime;
+            server.keepaliveTimeout = protocols::awg::tp3KeepaliveTimeout;
+            server.maxHandshakeAttempts = protocols::awg::tp3MaxHandshakeAttempts;
+            server.tracelessProfile = protocols::awg::tp3Profile;
+            server.specialJunk1 = protocols::awg::tp3HandshakeCamouflage;
+            server.randomTrailers = protocols::awg::awgBoolOn;
             server.disableCookies.clear();
         }
     }
@@ -146,11 +144,19 @@ ErrorCode AwgInstaller::extractConfigFromContainer(DockerContainer container, co
             ErrorCode profileError = ErrorCode::NoError;
             const auto profile = sshSession->getTextFileFromContainer(container, credentials,
                                                                      QStringLiteral("/opt/amnezia/awg/traceless-profile"), profileError);
-            if (profileError == ErrorCode::NoError && profile.trimmed() == protocols::awg::tp2Profile) {
-                if (!awgConfig->serverConfig.hasValidTp2Settings()) {
-                    return ErrorCode::Tp2ConfigInvalid;
+            if (profileError == ErrorCode::NoError) {
+                const auto profileName = profile.trimmed();
+                if (profileName == QLatin1String(protocols::awg::tp3Profile)) {
+                    if (!awgConfig->serverConfig.hasValidTp3Settings()) {
+                        return ErrorCode::Tp2ConfigInvalid;
+                    }
+                    awgConfig->serverConfig.tracelessProfile = protocols::awg::tp3Profile;
+                } else if (profileName == QLatin1String(protocols::awg::tp2Profile)) {
+                    if (!awgConfig->serverConfig.hasValidTp2Settings()) {
+                        return ErrorCode::Tp2ConfigInvalid;
+                    }
+                    awgConfig->serverConfig.tracelessProfile = protocols::awg::tp2Profile;
                 }
-                awgConfig->serverConfig.tracelessProfile = protocols::awg::tp2Profile;
             }
         }
     }

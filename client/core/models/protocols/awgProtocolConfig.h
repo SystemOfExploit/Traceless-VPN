@@ -60,8 +60,10 @@ struct AwgServerConfig {
     bool hasAwg3Params() const;
     bool isTp1() const;
     bool isTp2() const;
+    bool isTp3() const;
     bool isTraceless() const;
     bool hasValidTp2Settings() const;
+    bool hasValidTp3Settings() const;
 };
 
 struct AwgClientConfig {
@@ -124,11 +126,16 @@ struct AwgProtocolConfig {
     static bool isToggleEnabled(const QString &value);
     static int tp1TunnelMtu(int linkMtu, int requestedMtu, bool ipv6Endpoint);
     static int tp2TunnelMtu(int linkMtu, int requestedMtu, bool ipv6Endpoint, const QString &s4, const QString &contentPadding);
+    static int tp3TunnelMtu(int linkMtu, int requestedMtu, bool ipv6Endpoint, const QString &s4, const QString &contentPadding);
     static void tuneTp1Session(QJsonObject &client);
     static void tuneTp2Session(QJsonObject &client);
+    static void tuneTp3Session(QJsonObject &client);
     bool isTp1() const;
+    bool isTp2() const;
+    bool isTp3() const;
     bool isTraceless() const;
     bool hasValidTp2ClientSettings() const;
+    bool hasValidTp3ClientSettings() const;
 
     bool hasClientConfig() const;
     void setClientConfig(const AwgClientConfig& config);

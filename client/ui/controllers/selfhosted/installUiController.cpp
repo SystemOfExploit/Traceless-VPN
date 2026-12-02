@@ -281,12 +281,12 @@ bool InstallUiController::buildContainerConfigFromModel(int containerIndex, int 
     return true;
 }
 
-bool InstallUiController::canUpgradeTp2(const QString &serverId, int containerIndex) const
+bool InstallUiController::canUpgradeTp3(const QString &serverId, int containerIndex) const
 {
-    return m_installController->canUpgradeTp2(serverId, static_cast<DockerContainer>(containerIndex));
+    return m_installController->canUpgradeTp3(serverId, static_cast<DockerContainer>(containerIndex));
 }
 
-void InstallUiController::inspectTp2HostKey(const QString &serverId, int containerIndex)
+void InstallUiController::inspectTp3HostKey(const QString &serverId, int containerIndex)
 {
     using Result = QPair<ErrorCode, QString>;
     auto *watcher = new QFutureWatcher<Result>(this);
@@ -294,9 +294,9 @@ void InstallUiController::inspectTp2HostKey(const QString &serverId, int contain
         const auto result = watcher->result();
         watcher->deleteLater();
         if (result.first == ErrorCode::NoError) {
-            emit tp2HostKeyReady(serverId, containerIndex, result.second);
+            emit tp3HostKeyReady(serverId, containerIndex, result.second);
         } else {
-            emit tp2UpgradeFinished(serverId, false);
+            emit tp3UpgradeFinished(serverId, false);
             emit installationErrorOccurred(result.first);
         }
     });
@@ -305,15 +305,15 @@ void InstallUiController::inspectTp2HostKey(const QString &serverId, int contain
     const auto container = static_cast<DockerContainer>(containerIndex);
     watcher->setFuture(QtConcurrent::run([controller, serverId, container]() -> Result {
         QString fingerprint;
-        const auto error = controller->inspectTp2HostKey(serverId, container, fingerprint);
+        const auto error = controller->inspectTp3HostKey(serverId, container, fingerprint);
         return {error, fingerprint};
     }));
 }
 
-void InstallUiController::upgradeTp2(const QString &serverId, int containerIndex, const QString &fingerprint)
+void InstallUiController::upgradeTp3(const QString &serverId, int containerIndex, const QString &fingerprint)
 {
     if (m_serverConfigUpdateInProgress) {
-        emit tp2UpgradeFinished(serverId, false);
+        emit tp3UpgradeFinished(serverId, false);
         return;
     }
 
@@ -324,7 +324,7 @@ void InstallUiController::upgradeTp2(const QString &serverId, int containerIndex
         const auto error = watcher->result();
         watcher->deleteLater();
         m_serverConfigUpdateInProgress = false;
-        emit tp2UpgradeFinished(serverId, error == ErrorCode::NoError);
+        emit tp3UpgradeFinished(serverId, error == ErrorCode::NoError);
         if (error != ErrorCode::NoError) {
             emit installationErrorOccurred(error);
         }
@@ -332,7 +332,7 @@ void InstallUiController::upgradeTp2(const QString &serverId, int containerIndex
 
     auto *controller = m_installController;
     watcher->setFuture(QtConcurrent::run([controller, serverId, container, fingerprint]() {
-        return controller->upgradeTp2(serverId, container, fingerprint);
+        return controller->upgradeTp3(serverId, container, fingerprint);
     }));
 }
 

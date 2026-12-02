@@ -1,4 +1,4 @@
-FROM amneziavpn/amneziawg-go:latest
+FROM amneziavpn/amneziawg-go:3.1.20261116
 
 LABEL maintainer="AmneziaVPN"
 
@@ -16,6 +16,10 @@ RUN echo -e " \n\
   \n\
   net.core.rmem_max = 67108864 \n\
   net.core.wmem_max = 67108864 \n\
+  net.core.rmem_default = 1048576 \n\
+  net.core.wmem_default = 1048576 \n\
+  net.ipv4.udp_rmem_min = 16384 \n\
+  net.ipv4.udp_wmem_min = 16384 \n\
   net.core.netdev_max_backlog = 250000 \n\
   net.core.somaxconn = 4096 \n\
   \n\

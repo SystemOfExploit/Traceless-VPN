@@ -6,6 +6,7 @@
 #include <QDebug>
 #include <QEventLoop>
 #include <QFutureWatcher>
+#include <QList>
 #include <QRegularExpression>
 #include <QThread>
 #include <QtConcurrent>
@@ -168,6 +169,37 @@ namespace
         static const QRegularExpression reLeft(QStringLiteral("amnezia_volume_left=(\\S+)"));
         return reLeft.match(out).hasMatch();
     }
+
+    const QList<DockerContainer> &legacyVpnContainers()
+    {
+        static const QList<DockerContainer> containers = {
+            DockerContainer::Awg,       DockerContainer::WireGuard, DockerContainer::OpenVpn,
+            DockerContainer::Cloak,     DockerContainer::ShadowSocks, DockerContainer::Ipsec,
+            DockerContainer::SSXray
+        };
+        return containers;
+    }
+
+    void removeLegacyVpnContainerEntries(QMap<DockerContainer, ContainerConfig> &containers)
+    {
+        for (const DockerContainer legacyContainer : legacyVpnContainers()) {
+            containers.remove(legacyContainer);
+        }
+    }
+
+    bool hasInvalidTracelessSettings(const AwgProtocolConfig *awg)
+    {
+        if (!awg) {
+            return false;
+        }
+        if (awg->serverConfig.isTp3()) {
+            return !awg->serverConfig.hasValidTp3Settings();
+        }
+        if (awg->serverConfig.isTp2()) {
+            return !awg->serverConfig.hasValidTp2Settings();
+        }
+        return !awg->serverConfig.isThirdPartyConfig && !awg->serverConfig.tracelessProfile.isEmpty();
+    }
 }
 
 InstallController::InstallController(SecureServersRepository *serversRepository,
@@ -202,6 +234,21 @@ ErrorCode InstallController::setupContainer(const ServerCredentials &credentials
     e = installDockerWorker(credentials, container, sshSession);
     if (e)
         return e;
+
+    if (container == DockerContainer::Awg2 && !isUpdate) {
+        QString cleanupOutput;
+        const auto collectCleanupOutput = [&cleanupOutput](const QString &data, libssh::Client &) {
+            cleanupOutput += data;
+            return ErrorCode::NoError;
+        };
+        e = sshSession.runScript(credentials, amnezia::scriptData(SharedScriptType::remove_legacy_vpn_containers),
+                                 collectCleanupOutput, collectCleanupOutput);
+        if (e)
+            return e;
+        if (!cleanupOutput.contains(QLatin1String("TRACELESS_LEGACY_VPN_REMOVED"))) {
+            return ErrorCode::ServerDockerFailedError;
+        }
+    }
 
     if (!isUpdate) {
         e = isServerPortBusy(credentials, container, config, sshSession);
@@ -277,8 +324,7 @@ ErrorCode InstallController::setupContainer(const ServerCredentials &credentials
 ErrorCode InstallController::updateServerConfig(const QString &serverId, DockerContainer container, const ContainerConfig &oldConfig,
                                                 ContainerConfig &newConfig, bool acceptXrayKeyLoss)
 {
-    if (const auto *awg = newConfig.getAwgProtocolConfig();
-        awg && awg->serverConfig.isTp2() && !awg->serverConfig.hasValidTp2Settings()) {
+    if (hasInvalidTracelessSettings(newConfig.getAwgProtocolConfig())) {
         return ErrorCode::Tp2ConfigInvalid;
     }
 
@@ -390,7 +436,7 @@ ErrorCode InstallController::updateServerConfig(const QString &serverId, DockerC
     return errorCode;
 }
 
-bool InstallController::canUpgradeTp2(const QString &serverId, DockerContainer container) const
+bool InstallController::canUpgradeTp3(const QString &serverId, DockerContainer container) const
 {
     if (container != DockerContainer::Awg2) {
         return false;
@@ -401,12 +447,12 @@ bool InstallController::canUpgradeTp2(const QString &serverId, DockerContainer c
     }
     const auto config = admin->containerConfig(container);
     const auto *awg = config.getAwgProtocolConfig();
-    return awg && awg->serverConfig.isTp1();
+    return awg && (awg->serverConfig.isTp1() || awg->serverConfig.isTp2());
 }
 
-ErrorCode InstallController::inspectTp2HostKey(const QString &serverId, DockerContainer container, QString &fingerprint) const
+ErrorCode InstallController::inspectTp3HostKey(const QString &serverId, DockerContainer container, QString &fingerprint) const
 {
-    if (!canUpgradeTp2(serverId, container)) {
+    if (!canUpgradeTp3(serverId, container)) {
         return ErrorCode::Tp2UpgradeFailed;
     }
 
@@ -414,9 +460,9 @@ ErrorCode InstallController::inspectTp2HostKey(const QString &serverId, DockerCo
     return admin ? libssh::Client::inspectServerHostKey(admin->credentials(), fingerprint) : ErrorCode::Tp2UpgradeFailed;
 }
 
-ErrorCode InstallController::upgradeTp2(const QString &serverId, DockerContainer container, const QString &expectedFingerprint)
+ErrorCode InstallController::upgradeTp3(const QString &serverId, DockerContainer container, const QString &expectedFingerprint)
 {
-    if (!canUpgradeTp2(serverId, container) || expectedFingerprint.isEmpty()) {
+    if (!canUpgradeTp3(serverId, container) || expectedFingerprint.isEmpty()) {
         return ErrorCode::Tp2UpgradeFailed;
     }
 
@@ -432,7 +478,7 @@ ErrorCode InstallController::upgradeTp2(const QString &serverId, DockerContainer
         return ErrorCode::Tp2ConfigInvalid;
     }
 
-    const auto script = amnezia::scriptData(ProtocolScriptType::upgrade_tp2, container);
+    const auto script = amnezia::scriptData(ProtocolScriptType::upgrade_tp3, container);
     if (script.isEmpty()) {
         return ErrorCode::InternalError;
     }
@@ -446,13 +492,13 @@ ErrorCode InstallController::upgradeTp2(const QString &serverId, DockerContainer
     };
     const auto error = session.runContainerScript(admin->credentials(), container, script, collectOutput);
     const auto lines = output.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    if (lines.contains(QStringLiteral("TP2_ROLLBACK_FAILED"))) {
+    if (lines.contains(QStringLiteral("TP3_ROLLBACK_FAILED"))) {
         return ErrorCode::Tp2UpgradeRollbackFailed;
     }
     if (error != ErrorCode::NoError) {
         return error;
     }
-    if (!lines.contains(QStringLiteral("TP2_UPGRADED"))) {
+    if (!lines.contains(QStringLiteral("TP3_UPGRADED"))) {
         return ErrorCode::Tp2UpgradeFailed;
     }
 
@@ -466,8 +512,8 @@ ErrorCode InstallController::upgradeTp2(const QString &serverId, DockerContainer
         return ErrorCode::Tp2UpgradeFailed;
     }
 
-    currentAwg->serverConfig.tracelessProfile = protocols::awg::tp2Profile;
-    currentAwg->serverConfig.maxHandshakeAttempts = protocols::awg::tp2MaxHandshakeAttempts;
+    currentAwg->serverConfig.tracelessProfile = protocols::awg::tp3Profile;
+    currentAwg->serverConfig.maxHandshakeAttempts = protocols::awg::tp3MaxHandshakeAttempts;
     currentAdmin->updateContainerConfig(container, currentConfig);
     m_serversRepository->editServer(serverId, currentAdmin->toJson(), serverConfigUtils::ConfigType::SelfHostedAdmin);
     return ErrorCode::NoError;
@@ -475,8 +521,9 @@ ErrorCode InstallController::upgradeTp2(const QString &serverId, DockerContainer
 
 ErrorCode InstallController::updateClientConfig(const QString &serverId, DockerContainer container, ContainerConfig &newConfig)
 {
-    if (const auto *awg = newConfig.getAwgProtocolConfig();
-        awg && awg->serverConfig.isTp2() && awg->clientConfig && !awg->hasValidTp2ClientSettings()) {
+    if (const auto *awg = newConfig.getAwgProtocolConfig(); awg && awg->clientConfig
+        && ((awg->serverConfig.isTp3() && !awg->hasValidTp3ClientSettings())
+            || (awg->serverConfig.isTp2() && !awg->hasValidTp2ClientSettings()))) {
         return ErrorCode::Tp2ConfigInvalid;
     }
 
@@ -1531,7 +1578,7 @@ ErrorCode InstallController::installContainer(const ServerCredentials &credentia
     config = generateConfig(container, port, transportProto);
     if (container == DockerContainer::Awg2) {
         const auto *awgConfig = config.getAwgProtocolConfig();
-        if (!awgConfig || !awgConfig->serverConfig.hasValidTp2Settings()) {
+        if (!awgConfig || !awgConfig->serverConfig.isTp3() || !awgConfig->serverConfig.hasValidTp3Settings()) {
             return ErrorCode::Tp2ConfigInvalid;
         }
     }
@@ -1689,6 +1736,9 @@ ErrorCode InstallController::installServer(const ServerCredentials &credentials,
         installedContainers.insert(container, config);
         wasContainerInstalled = true;
     }
+    if (container == DockerContainer::Awg2 && wasContainerInstalled) {
+        removeLegacyVpnContainerEntries(installedContainers);
+    }
 
     QMap<DockerContainer, ContainerConfig> preparedContainers;
     for (auto iterator = installedContainers.begin(); iterator != installedContainers.end(); iterator++) {
@@ -1758,6 +1808,10 @@ ErrorCode InstallController::installContainer(const QString &serverId, DockerCon
 
         installedContainers.insert(container, config);
         wasContainerInstalled = true;
+    }
+    if (container == DockerContainer::Awg2 && wasContainerInstalled) {
+        removeLegacyVpnContainerEntries(installedContainers);
+        removeLegacyVpnContainerEntries(adminConfig->containers);
     }
 
     QString clientName = QString("Admin [%1]").arg(QSysInfo::prettyProductName());
