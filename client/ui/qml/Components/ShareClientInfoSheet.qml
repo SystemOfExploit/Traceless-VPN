@@ -20,7 +20,7 @@ SheetType {
     signal renameRequested(string newName)
     signal revokeRequested()
 
-    expandedHeight: content.implicitHeight + 16 + PageController.safeAreaBottomMargin
+    expandedHeight: content.height + 16 + 16 + PageController.safeAreaBottomMargin
 
     ColumnLayout {
         id: content
