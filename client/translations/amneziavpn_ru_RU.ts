@@ -523,6 +523,10 @@
 <context>
     <name>HomeServerSummary</name>
     <message>
+        <source>This AWG/TP installation is outdated. To upgrade, install or upgrade to TP3.1 on the server.</source>
+        <translation>На сервере установлена устаревшая версия AWG/TP. Обновите протокол до TP3.1 в настройках сервера.</translation>
+    </message>
+    <message>
         <location filename="../ui/qml/Components/HomeServerSummary.qml" line="91"/>
         <source>AWG 2.0 is outdated and no longer supported. To upgrade, install TP1 on the server.</source>
         <translation>AWG 2.0 устарел и больше не поддерживается. Для дальнейшего использования требуется новая установка контейнера TP1.</translation>
@@ -3383,6 +3387,10 @@ Create one from the current settings.</source>
 <context>
     <name>PageSettingsAbout</name>
     <message>
+        <source>Protocol TP3.1</source>
+        <translation>Протокол TP3.1</translation>
+    </message>
+    <message>
         <location filename="../ui/qml/Pages2/PageSettingsAbout.qml" line="22"/>
         <source>You have the latest version of Traceless</source>
         <translation>У вас установлена последняя версия Traceless</translation>
@@ -4965,6 +4973,22 @@ Only one can be active at a time: VPN or local proxy</source>
 </context>
 <context>
     <name>PageSettingsServerProtocol</name>
+    <message>
+        <source>Update protocol to TP3.1</source>
+        <translation>Обновить протокол до TP3.1</translation>
+    </message>
+    <message>
+        <source>Update protocol to TP3.1?</source>
+        <translation>Обновить протокол до TP3.1?</translation>
+    </message>
+    <message>
+        <source>Server upgraded to TP3.1</source>
+        <translation>Протокол на сервере обновлён до TP3.1</translation>
+    </message>
+    <message>
+        <source>This AWG/TP installation is outdated and does not include the TP3.1 security and performance improvements, but it will continue to work. Reinstall the protocol or use the TP3.1 upgrade when available.</source>
+        <translation>Установлена устаревшая версия AWG/TP. Она продолжит работать. Если доступно обновление до TP3.1, его можно применить в настройках сервера.</translation>
+    </message>
     <message>
         <source>Update protocol to TP2</source>
         <translation>Обновить протокол до TP2</translation>

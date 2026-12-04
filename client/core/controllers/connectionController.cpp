@@ -237,10 +237,19 @@ ErrorCode ConnectionController::prepareConnection(const QString &serverId,
             const auto outbound = outbounds.isEmpty() ? QJsonObject() : outbounds.first().toObject();
             const auto stream = outbound.value(px::streamSettings).toObject();
             const auto network = stream.value(px::network).toString();
-            if (outbound.value(px::protocol).toString() == QLatin1String(px::protocolVless)
-                && (network == QLatin1String(px::networkTcp) || network == QLatin1String(px::transportRaw))
+            const bool tp3 = awg->isTp3();
+            const auto xhttp = stream.value(px::xhttpSettings).toObject();
+            const auto downloadSettings = QStringLiteral("downloadSettings");
+            // REALITY uses HTTP/2 for XHTTP. Separate download settings can select a different transport.
+            const bool xhttpOverTcp = tp3 && network == QLatin1String(px::transportXhttp)
+                    && !xhttp.contains(downloadSettings)
+                    && !xhttp.value(QStringLiteral("extra")).toObject().contains(downloadSettings);
+            const bool tcpTransport = network == QLatin1String(px::networkTcp)
+                    || network == QLatin1String(px::transportRaw) || xhttpOverTcp;
+            if (outbound.value(px::protocol).toString() == QLatin1String(px::protocolVless) && tcpTransport
                 && stream.value(px::security).toString() == QLatin1String(px::securityReality)) {
-                vpnConfiguration.insert(QStringLiteral("tp1TcpFallback"),
+                const auto fallbackKey = tp3 ? QStringLiteral("tp3TcpFallback") : QStringLiteral("tp1TcpFallback");
+                vpnConfiguration.insert(fallbackKey,
                         createConnectionConfiguration(dns, false, hostName, description, configVersion, fallback, DockerContainer::Xray));
             }
         }

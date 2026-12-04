@@ -38,7 +38,7 @@ PageType {
             }
 
             Dialogs.askQuestion(
-                qsTr("Update protocol to TP3?"),
+                qsTr("Update protocol to TP3.1?"),
                 qsTr("Existing connection keys will remain valid. Verify this SSH fingerprint with your server before updating.\n\n%1").arg(fingerprint),
                 qsTr("Update"), qsTr("Cancel"),
                 function() {
@@ -58,7 +58,7 @@ PageType {
             PageController.showBusyIndicator(false)
             if (success) {
                 root.upgradedServerId = serverId
-                PageController.showNotificationMessage(qsTr("Server upgraded to TP3"))
+                PageController.showNotificationMessage(qsTr("Server upgraded to TP3.1"))
             }
         }
     }
@@ -91,7 +91,7 @@ PageType {
                 visible: root.isOutdatedAwgContainer
 
                 variant: NotificationType.Warning
-                text: qsTr("This AWG/TP installation is outdated and does not include the TP3 security and performance improvements, but it will continue to work. Reinstall the protocol or use the TP3 upgrade when available.")
+                text: qsTr("This AWG/TP installation is outdated and does not include the TP3.1 security and performance improvements, but it will continue to work. Reinstall the protocol or use the TP3.1 upgrade when available.")
             }
         }
 
@@ -161,7 +161,7 @@ PageType {
                          && InstallController.canUpgradeTp3(ServersUiController.processedServerId,
                                                            ServersUiController.processedContainerIndex)
                 enabled: root.pendingUpgradeServerId === ""
-                text: qsTr("Update protocol to TP3")
+                text: qsTr("Update protocol to TP3.1")
                 trailingIconSource: "qrc:/images/controls/chevron-right.svg"
 
                 onClicked: {

@@ -110,6 +110,11 @@ PageType {
                         }
                     }
 
+                    CaptionTextType {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("Protocol TP3.1")
+                    }
+
                     ButtonType {
                         id: checkUpdatesButton
                         visible: AppUpdatesEnabled

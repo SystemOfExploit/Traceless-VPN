@@ -307,10 +307,13 @@ void VpnConnection::connectToVpn(const QString &serverId, DockerContainer contai
 #ifdef AMNEZIA_DESKTOP
     clearTp1Fallback();
     m_activeContainer = container;
-    m_tp1Fallback = m_vpnConfiguration.take(QStringLiteral("tp1TcpFallback")).toObject();
+    const auto tp3Fallback = m_vpnConfiguration.take(QStringLiteral("tp3TcpFallback")).toObject();
+    const auto legacyFallback = m_vpnConfiguration.take(QStringLiteral("tp1TcpFallback")).toObject();
+    m_tp1Fallback = tp3Fallback.isEmpty() ? legacyFallback : tp3Fallback;
     if (!m_tp1Fallback.isEmpty()) {
         m_tp1ServerId = serverId;
-        m_tp1Timeout.start(amnezia::protocols::awg::tp1UdpAttemptMs);
+        m_tp1Timeout.start(tp3Fallback.isEmpty() ? amnezia::protocols::awg::tp1UdpAttemptMs
+                                               : amnezia::protocols::awg::tp3UdpAttemptMs);
     }
     if (m_vpnProtocol) {
         disconnect(m_vpnProtocol.data(), nullptr, this, nullptr);

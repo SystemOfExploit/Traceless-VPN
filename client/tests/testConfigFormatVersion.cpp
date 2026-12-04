@@ -3,6 +3,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QSet>
 #include <QSignalSpy>
 #include <QTest>
 #include <QUuid>
@@ -54,93 +56,10 @@ namespace
         return QJsonDocument(array).toJson();
     }
 
-    bool parseCps(const QString &spec, QByteArray *out)
+    int tp3PaddingPacketSize(const QString &packet)
     {
-        QByteArray bytes;
-        for (int i = 0; i < spec.size();) {
-            if (spec.at(i) != QLatin1Char('<')) {
-                return false;
-            }
-            const int end = spec.indexOf(QLatin1Char('>'), i);
-            if (end < 0) {
-                return false;
-            }
-            const auto parts = spec.mid(i + 1, end - i - 1).split(QLatin1Char(' '), Qt::SkipEmptyParts);
-            if (parts.isEmpty()) {
-                return false;
-            }
-            const QString &key = parts.at(0);
-            if (key == QLatin1String("b")) {
-                if (parts.size() != 2 || !parts.at(1).startsWith(QLatin1String("0x"))) {
-                    return false;
-                }
-                const QByteArray hex = parts.at(1).mid(2).toLatin1();
-                if (hex.size() % 2 != 0) {
-                    return false;
-                }
-                const QByteArray decoded = QByteArray::fromHex(hex);
-                if (decoded.size() * 2 != hex.size()) {
-                    return false;
-                }
-                bytes.append(decoded);
-            } else if (key == QLatin1String("r") || key == QLatin1String("rc") || key == QLatin1String("rd")) {
-                if (parts.size() != 2) {
-                    return false;
-                }
-                bool ok = false;
-                const int length = parts.at(1).toInt(&ok);
-                if (!ok || length < 1 || length > 1000) {
-                    return false;
-                }
-                bytes.append(QByteArray(length, '\0'));
-            } else if (key == QLatin1String("t")) {
-                if (parts.size() != 1) {
-                    return false;
-                }
-                bytes.append(4, '\0');
-            } else {
-                return false;
-            }
-            i = end + 1;
-        }
-        if (out) {
-            *out = bytes;
-        }
-        return !bytes.isEmpty();
-    }
-
-    bool isQuicInitial(const QByteArray &bytes)
-    {
-        if (bytes.size() < 1200 || bytes.size() > 1232 || (quint8(bytes.at(0)) & 0xF0) != 0xC0) {
-            return false;
-        }
-        if (quint8(bytes.at(1)) != 0 || quint8(bytes.at(2)) != 0 || quint8(bytes.at(3)) != 0 || quint8(bytes.at(4)) != 1) {
-            return false;
-        }
-        const int dcidLen = quint8(bytes.at(5));
-        if (dcidLen < 8 || dcidLen > 20) {
-            return false;
-        }
-        int pos = 6 + dcidLen;
-        if (pos >= bytes.size()) {
-            return false;
-        }
-        const int scidLen = quint8(bytes.at(pos));
-        if (scidLen != 0 && scidLen != 8) {
-            return false;
-        }
-        pos += 1 + scidLen;
-        if (pos >= bytes.size() || quint8(bytes.at(pos)) != 0) {
-            return false;
-        }
-        pos += 1;
-        if (pos + 2 > bytes.size()) {
-            return false;
-        }
-        const int lengthField = (quint8(bytes.at(pos)) << 8) | quint8(bytes.at(pos + 1));
-        const int lengthValue = lengthField & 0x3FFF;
-        const int pnLen = (quint8(bytes.at(0)) & 0x03) + 1;
-        return (lengthField & 0xC000) == 0x4000 && lengthValue == bytes.size() - (pos + 2) && lengthValue >= pnLen;
+        static const QRegularExpression pattern(QStringLiteral(R"(\A<r ([0-9]+)>\z)"));
+        return pattern.match(packet).captured(1).toInt();
     }
 } // namespace
 
@@ -204,8 +123,8 @@ private slots:
         const auto protocol = DockerContainer::Awg2;
         const auto description = ContainerUtils::containerDescriptions().value(protocol);
         const auto detailedDescription = ContainerUtils::containerDetailedDescriptions().value(protocol);
-        QVERIFY(description.startsWith(QStringLiteral("TP3")));
-        QVERIFY(detailedDescription.startsWith(QStringLiteral("TP3")));
+        QVERIFY(description.startsWith(QStringLiteral("TP3.1")));
+        QVERIFY(detailedDescription.startsWith(QStringLiteral("TP3.1")));
         QVERIFY(detailedDescription.contains(QStringLiteral("ChaCha20-Poly1305")));
         QVERIFY(detailedDescription.contains(QStringLiteral("XRay REALITY")));
     }
@@ -237,19 +156,10 @@ private slots:
         QVERIFY(vars.contains({ QStringLiteral("$MAX_HANDSHAKE_ATTEMPTS"), QStringLiteral("8-12") }));
         QVERIFY(vars.contains({ QStringLiteral("$TRACELESS_PROFILE"), QStringLiteral("TP3") }));
         QVERIFY(vars.contains({ QStringLiteral("$PERSISTENT_KEEPALIVE"), QStringLiteral("15-24") }));
-        QByteArray issued;
-        int quicPackets = 0;
-        const QStringList issuedChain{ server.specialJunk1, server.specialJunk2, server.specialJunk3,
-                                       server.specialJunk4, server.specialJunk5 };
-        for (const QString &packet : issuedChain) {
-            if (packet.isEmpty()) {
-                continue;
-            }
-            QVERIFY(parseCps(packet, &issued));
-            quicPackets += isQuicInitial(issued) ? 1 : 0;
-            QVERIFY(packet != QLatin1String(protocols::awg::tp3HandshakeCamouflage));
-        }
-        QCOMPARE(quicPackets, 1);
+        const int firstPaddingPacketSize = tp3PaddingPacketSize(server.specialJunk1);
+        QVERIFY(firstPaddingPacketSize >= 32 && firstPaddingPacketSize <= 192);
+        QVERIFY(server.specialJunk4.isEmpty());
+        QVERIFY(server.specialJunk5.isEmpty());
         QVERIFY(vars.contains({ QStringLiteral("$SPECIAL_JUNK_1"), server.specialJunk1 }));
         QVERIFY(vars.contains({ QStringLiteral("$RANDOM_TRAILERS"), QStringLiteral("on") }));
         QVERIFY(vars.contains({ QStringLiteral("$TRANSPORT_PACKET_JUNK_SIZE"), QStringLiteral("12") }));
@@ -261,7 +171,7 @@ private slots:
         ContainersModel model;
         const auto allContainers = ContainerUtils::allContainers();
         QCOMPARE(model.data(allContainers.indexOf(DockerContainer::Awg2), ContainersModel::NameRole).toString(),
-                 QStringLiteral("TP3"));
+                 QStringLiteral("TP3.1"));
         QCOMPARE(model.data(allContainers.indexOf(DockerContainer::Xray), ContainersModel::NameRole).toString(),
                  QStringLiteral("XRay"));
 
@@ -276,7 +186,7 @@ private slots:
         imported.protocolConfig = clientOnly;
         model.updateModel({ { DockerContainer::Awg2, imported } });
         QCOMPARE(model.data(allContainers.indexOf(DockerContainer::Awg2), ContainersModel::NameRole).toString(),
-                 QStringLiteral("TP3"));
+                 QStringLiteral("TP3.1"));
     }
 
     void testTp1UsesIndependentKeys()
@@ -419,52 +329,49 @@ private slots:
         QCOMPARE(client.value(configKey::maxHandshakeAttempts).toString(), QStringLiteral("8-12"));
         QCOMPARE(client.value(configKey::contentPaddingAddition).toString(), QStringLiteral("0-8"));
         QCOMPARE(client.value(configKey::randomTrailers).toString(), QStringLiteral("off"));
-        QVERIFY(client.value(configKey::specialJunk1).toString() != QLatin1String(protocols::awg::tp3HandshakeCamouflage));
+        const int firstPaddingPacketSize = tp3PaddingPacketSize(client.value(configKey::specialJunk1).toString());
+        QVERIFY(firstPaddingPacketSize >= 32 && firstPaddingPacketSize <= 192);
         QCOMPARE(client.value(configKey::persistentKeepAlive).toString(), QStringLiteral("15-24"));
 
-        bool junkOk = false;
-        const int junkCount = client.value(configKey::junkPacketCount).toString().toInt(&junkOk);
-        const int junkMin = client.value(configKey::junkPacketMinSize).toString().toInt(&junkOk);
-        const int junkMax = client.value(configKey::junkPacketMaxSize).toString().toInt(&junkOk);
-        QVERIFY(junkOk);
-        QVERIFY(junkCount >= 4 && junkCount <= 12);
-        QVERIFY(junkMin >= 16 && junkMin <= junkMax && junkMax <= 180);
+        QCOMPARE(client.value(configKey::junkPacketCount).toString(), QStringLiteral("0"));
     }
 
     void testTp3CamouflageChangesEverySession()
     {
         QRandomGenerator rng(7);
-        QStringList first;
-        int quicSeenAtFirst = 0;
+        QSet<QStringList> seenChains;
         for (int n = 0; n < 64; ++n) {
             const QStringList packets = AwgProtocolConfig::makeTp3Camouflage(&rng);
             QCOMPARE(packets.size(), 5);
-            int quicPackets = 0;
             int sent = 0;
+            int totalBytes = 0;
+            bool reachedEnd = false;
             for (const QString &packet : packets) {
                 if (packet.isEmpty()) {
+                    reachedEnd = true;
                     continue;
                 }
+                QVERIFY(!reachedEnd);
+                const int size = tp3PaddingPacketSize(packet);
+                QVERIFY(size >= 32 && size <= 192);
+                totalBytes += size;
                 ++sent;
-                QByteArray wire;
-                QVERIFY(parseCps(packet, &wire));
-                QVERIFY(packet != QLatin1String(protocols::awg::tp3HandshakeCamouflage));
-                if (isQuicInitial(wire)) {
-                    ++quicPackets;
-                } else {
-                    QVERIFY(wire.size() < 1200);
-                }
             }
-            QCOMPARE(quicPackets, 1);
-            QVERIFY(sent >= 1 && sent <= 4);
-            if (n == 0) {
-                first = packets;
-                quicSeenAtFirst = quicPackets;
-            } else {
-                QVERIFY(packets != first);
-            }
+            QVERIFY(sent >= 1 && sent <= 3);
+            QVERIFY(totalBytes <= 576);
+            seenChains.insert(packets);
         }
-        QCOMPARE(quicSeenAtFirst, 1);
+        QVERIFY(seenChains.size() > 40);
+
+        QJsonObject legacyStock;
+        legacyStock[configKey::junkPacketCount] = QStringLiteral("4");
+        legacyStock[configKey::junkPacketMinSize] = QStringLiteral("24");
+        legacyStock[configKey::junkPacketMaxSize] = QStringLiteral("96");
+        legacyStock[configKey::specialJunk1] = QStringLiteral("<b 0xc300000001><r 1000><r 200>");
+        AwgProtocolConfig::tuneTp3Session(legacyStock);
+        QCOMPARE(legacyStock.value(configKey::junkPacketCount).toString(), QStringLiteral("0"));
+        const int refreshedSize = tp3PaddingPacketSize(legacyStock.value(configKey::specialJunk1).toString());
+        QVERIFY(refreshedSize >= 32 && refreshedSize <= 192);
 
         QJsonObject custom;
         custom[configKey::specialJunk1] = QStringLiteral("<r 12>");
@@ -530,6 +437,46 @@ private slots:
         servers->editServer(id, server.toJson(), serverConfigUtils::ConfigType::SelfHostedAdmin);
         QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
         QVERIFY(!configuration.contains(fallback));
+
+        const auto configureXray = [&](const QString &streamSettings) {
+            client.nativeConfig = QStringLiteral(R"({"outbounds":[{"protocol":"vless","streamSettings":%1}]})").arg(streamSettings);
+            xrayConfig->setClientConfig(client);
+            server.updateContainerConfig(xray.container, xray);
+            servers->editServer(id, server.toJson(), serverConfigUtils::ConfigType::SelfHostedAdmin);
+        };
+        const auto xhttpReality = QStringLiteral(R"({"network":"xhttp","security":"reality","xhttpSettings":{"path":"/"}})");
+        const auto tp3Fallback = QStringLiteral("tp3TcpFallback");
+        configureXray(xhttpReality);
+        QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
+        QVERIFY(!configuration.contains(fallback));
+        QVERIFY(!configuration.contains(tp3Fallback));
+
+        awg = awgInstaller.generateConfig(DockerContainer::Awg2, 51820, TransportProto::Udp);
+        auto *tp3 = awg.getAwgProtocolConfig();
+        QVERIFY(tp3);
+        auto awgClient = AwgClientConfig::fromJson(tp3->serverConfig.toJson());
+        awgClient.hostName = server.hostName;
+        awgClient.port = 51820;
+        awgClient.presharedKey = WireguardConfigurator::generatePresharedKey();
+        tp3->setClientConfig(awgClient);
+        QVERIFY(tp3->hasValidTp3ClientSettings());
+        server.updateContainerConfig(awg.container, awg);
+        configureXray(xhttpReality);
+        QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
+        QCOMPARE(configuration.value(tp3Fallback).toObject().value(configKey::vpnProto).toString(), QStringLiteral("xray"));
+        QVERIFY(!configuration.contains(fallback));
+
+        settings->setStrictKillSwitchEnabled(true);
+        QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
+        QVERIFY(!configuration.contains(tp3Fallback));
+        settings->setStrictKillSwitchEnabled(false);
+        configureXray(QStringLiteral(R"({"network":"xhttp","security":"tls","xhttpSettings":{"path":"/"}})"));
+        QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
+        QVERIFY(!configuration.contains(tp3Fallback));
+        configureXray(QStringLiteral(
+                R"({"network":"xhttp","security":"reality","xhttpSettings":{"extra":{"downloadSettings":{}}}})"));
+        QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
+        QVERIFY(!configuration.contains(tp3Fallback));
     }
 #endif
 

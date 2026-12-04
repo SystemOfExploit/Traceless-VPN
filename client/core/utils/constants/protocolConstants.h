@@ -315,7 +315,9 @@ namespace amnezia
             constexpr int tp1UdpAttemptMs = 8000;
             constexpr char tp2Profile[] = "TP2";
             constexpr char tp2MaxHandshakeAttempts[] = "12-16";
+            // Keep the stored TP3 marker readable by older clients. The UI calls this profile TP3.1.
             constexpr char tp3Profile[] = "TP3";
+            constexpr int tp3UdpAttemptMs = 5000;
             constexpr char tp3JunkPacketCount[] = "4";
             constexpr char tp3JunkPacketMinSize[] = "24";
             constexpr char tp3JunkPacketMaxSize[] = "96";
@@ -326,8 +328,6 @@ namespace amnezia
             constexpr char tp3KeepaliveTimeout[] = "4-10";
             constexpr char tp3MaxHandshakeAttempts[] = "8-12";
             constexpr char tp3PersistentKeepAlive[] = "15-24";
-            // Legacy fixed Initial. A universal signature, so it is not sent. Kept as a parse-failure fallback.
-            constexpr char tp3HandshakeCamouflage[] = "<b 0xc3><b 0x00000001><b 0x08><r 8><b 0x00><b 0x00><b 0x449e><r 4><r 1178>";
 
             constexpr char awgV1_5[] = "1.5";
             constexpr char awgV2[] = "2";

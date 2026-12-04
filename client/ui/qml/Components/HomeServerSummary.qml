@@ -88,7 +88,7 @@ ColumnLayout {
         visible: root.outdatedWarningVisible
 
         variant: NotificationType.Warning
-        text: qsTr("This AWG/TP installation is outdated. To upgrade, install or upgrade to TP3 on the server.")
+        text: qsTr("This AWG/TP installation is outdated. To upgrade, install or upgrade to TP3.1.1 on the server.")
     }
 
     HomeInfoButton {

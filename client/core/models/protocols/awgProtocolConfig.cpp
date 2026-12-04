@@ -123,67 +123,6 @@ namespace
         return contentPadding.isEmpty() || (paddingRange && paddingRange->maximum <= std::numeric_limits<quint16>::max());
     }
 
-    QString cpsBytes(const QByteArray &bytes)
-    {
-        return QStringLiteral("<b 0x") + QString::fromLatin1(bytes.toHex()) + QLatin1Char('>');
-    }
-
-    QString cpsRandom(int length)
-    {
-        QString packet;
-        for (int left = length; left > 0; left -= 1000) {
-            packet += QStringLiteral("<r %1>").arg(std::min(left, 1000));
-        }
-        return packet;
-    }
-
-    // QUIC Initial long header. Fields that a fixed template would pin down are chosen per call.
-    // Payload is random, not a decryptable QUIC crypto frame. Size stays within the IPv6 minimum.
-    QString quicInitial(QRandomGenerator *rng)
-    {
-        const int pnLen = 1 + rng->bounded(4);
-        const int dcidLen = 8 + rng->bounded(13);
-        const int scidLen = rng->bounded(2) == 0 ? 0 : 8;
-        const int target = 1200 + rng->bounded(33);
-        const int payload = target - (10 + dcidLen + scidLen + pnLen);
-        const int lengthValue = pnLen + payload;
-        if (payload <= 0 || lengthValue >= 16384) {
-            return QString::fromLatin1(protocols::awg::tp3HandshakeCamouflage);
-        }
-
-        QByteArray prefix;
-        prefix.append(char(0xC0 | (pnLen - 1)));
-        prefix.append(char(0x00));
-        prefix.append(char(0x00));
-        prefix.append(char(0x00));
-        prefix.append(char(0x01));
-        prefix.append(char(dcidLen));
-
-        QString packet = cpsBytes(prefix) + cpsRandom(dcidLen);
-        packet += QStringLiteral("<b 0x%1>").arg(scidLen, 2, 16, QLatin1Char('0'));
-        if (scidLen > 0) {
-            packet += cpsRandom(scidLen);
-        }
-        packet += QStringLiteral("<b 0x00>");
-        packet += QStringLiteral("<b 0x%1>").arg(0x4000 | lengthValue, 4, 16, QLatin1Char('0'));
-        packet += cpsRandom(pnLen);
-        packet += cpsRandom(payload);
-        return packet;
-    }
-
-    QString variedDatagram(QRandomGenerator *rng)
-    {
-        const int size = 24 + rng->bounded(400);
-        switch (rng->bounded(3)) {
-        case 0:
-            return cpsRandom(size);
-        case 1:
-            return QStringLiteral("<t>") + cpsRandom(size);
-        default:
-            return QStringLiteral("<rc %1>").arg(8 + rng->bounded(17)) + cpsRandom(size);
-        }
-    }
-
     bool validTp3WireSettings(const QStringList &headers, const QStringList &paddings, const QString &headerKey,
                               const QString &contentPadding, const QString &disableCookies)
     {
@@ -708,7 +647,7 @@ void AwgProtocolConfig::tuneTp3Session(QJsonObject &client)
               { protocols::awg::defaultPersistentKeepAlive, protocols::awg::tp1PersistentKeepAlive },
               protocols::awg::tp3PersistentKeepAlive);
 
-    // I1-I5 and the junk train are not checked by the server. A stored chain would be the same for every session.
+    // Rebuild the client-only prelude for each connection.
     const auto packets = makeTp3Camouflage();
     const QLatin1String junkKeys[] = {
         configKey::specialJunk1, configKey::specialJunk2, configKey::specialJunk3,
@@ -722,12 +661,9 @@ void AwgProtocolConfig::tuneTp3Session(QJsonObject &client)
             && value(configKey::junkPacketMinSize) == QLatin1String(protocols::awg::tp3JunkPacketMinSize)
             && value(configKey::junkPacketMaxSize) == QLatin1String(protocols::awg::tp3JunkPacketMaxSize);
     if (stockJunk) {
-        auto *rng = QRandomGenerator::global();
-        const int junkMin = 16 + rng->bounded(33);
-        const int junkMax = junkMin + 32 + rng->bounded(101);
-        client[configKey::junkPacketCount] = QString::number(4 + rng->bounded(9));
-        client[configKey::junkPacketMinSize] = QString::number(junkMin);
-        client[configKey::junkPacketMaxSize] = QString::number(junkMax);
+        // AWG sends both I-packets and Jc packets before every initiation, including retries.
+        // The generated I-packets already provide a variable prelude.
+        client[configKey::junkPacketCount] = QStringLiteral("0");
     }
 }
 
@@ -737,15 +673,11 @@ QStringList AwgProtocolConfig::makeTp3Camouflage(QRandomGenerator *rng)
         rng = QRandomGenerator::global();
     }
 
-    const int extra = rng->bounded(4);
-    const int quicAt = rng->bounded(extra + 1);
-    QStringList packets;
-    packets.reserve(5);
-    for (int i = 0; i <= extra && packets.size() < 5; ++i) {
-        packets.append(i == quicAt ? quicInitial(rng) : variedDatagram(rng));
-    }
-    while (packets.size() < 5) {
-        packets.append(QString());
+    const int packetCount = rng->bounded(1, 4);
+    QStringList packets(5);
+    for (int i = 0; i < packetCount; ++i) {
+        const int payloadSize = rng->bounded(32, 193);
+        packets[i] = QStringLiteral("<r %1>").arg(payloadSize);
     }
     return packets;
 }

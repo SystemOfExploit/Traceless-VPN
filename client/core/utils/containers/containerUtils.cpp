@@ -68,7 +68,7 @@ QMap<DockerContainer, QString> ContainerUtils::containerHumanNames()
              { DockerContainer::Cloak, "OpenVPN over Cloak" },
              { DockerContainer::WireGuard, "WireGuard" },
              { DockerContainer::Awg, "AWG" },
-             { DockerContainer::Awg2, "TP3" },
+             { DockerContainer::Awg2, "TP3.1" },
              { DockerContainer::Xray, "XRay" },
              { DockerContainer::Ipsec, QObject::tr("IPsec") },
              { DockerContainer::SSXray, "Shadowsocks"},
@@ -99,7 +99,7 @@ QMap<DockerContainer, QString> ContainerUtils::containerDescriptions()
                QObject::tr("AWG is a VPN protocol based on WireGuard. "
                            "It provides high connection speed and ensures stable operation even in the most challenging network conditions.") },
              { DockerContainer::Awg2,
-               QObject::tr("TP3 is the Traceless VPN protocol for UDP connections. It encrypts traffic, "
+               QObject::tr("TP3.1 is the Traceless VPN protocol for UDP connections. It encrypts traffic, "
                            "protects and randomizes packet headers, and uses a separate pre-shared key for each client.") },
              { DockerContainer::Xray,
                QObject::tr("XRay with REALITY masks VPN traffic as web traffic and protects against active probing. "
@@ -148,10 +148,10 @@ QMap<DockerContainer, QString> ContainerUtils::containerDetailedDescriptions()
                       "* Easily detected by DPI systems (susceptible to blocking)\n"
                       "* Operates over UDP protocol") },
         { DockerContainer::Awg2,
-          QObject::tr("TP3 protects traffic between your device and your VPN server with the WireGuard cryptographic protocol, "
+          QObject::tr("TP3.1 protects traffic between your device and your VPN server with the WireGuard cryptographic protocol, "
                       "including ChaCha20-Poly1305 and a separate pre-shared key for each client. "
                       "Each server uses cryptographically protected packet headers, random packet trailers, "
-                      "limited content padding, and QUIC-shaped handshake camouflage.\n"
+                      "limited content padding, and a randomized handshake prelude.\n"
                       "\nFeatures\n\n"
                       "* Connects over UDP with MTU tuning for low overhead\n"
                       "* Uses AWG 3.1 header protection, content padding, and random trailers\n"

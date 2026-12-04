@@ -275,32 +275,27 @@ function Controller () {
                                                            QMessageBox.Ok | QMessageBox.Cancel)) {
 
 
-                if (appInstalled()) {
-                    var resultArray = [];
-
-                    if (installer.fileExists(appInstalledUninstallerPath_x86)) {
-                        console.log("Starting uninstallation " + appInstalledUninstallerPath_x86);
-                        resultArray = installer.execute(appInstalledUninstallerPath_x86);
-                    }
-
-                    if (installer.fileExists(appInstalledUninstallerPath)) {
-                        console.log("Starting uninstallation " + appInstalledUninstallerPath);
-                        resultArray = installer.execute(appInstalledUninstallerPath);
-                    }
-
-                    console.log("Uninstaller finished with code: " + resultArray[1])
-
-                    if (Number(resultArray[1]) !== 0) {
-                        console.log("Uninstallation aborted by user");
+                var previousUninstallers = [appInstalledUninstallerPath_x86, appInstalledUninstallerPath]
+                    .filter(function(path) { return path && installer.fileExists(path); });
+                for (var i = 0; i < previousUninstallers.length; i++) {
+                    var path = previousUninstallers[i];
+                    console.log("Starting uninstallation " + path);
+                    var result = installer.execute(path);
+                    if (Number(result[1]) !== 0) {
+                        console.log("Uninstaller finished with code: " + result[1]);
                         installer.setCancelled();
                         return;
-                    } else {
-                        for (var i = 0; i < 300; i++) {
-                            sleep(100);
-                            if (!installer.fileExists(appInstalledUninstallerPath)) {
-                                break;
-                            }
-                        }
+                    }
+
+                    // The maintenance tool can complete removal after its process exits.
+                    for (var attempt = 0; attempt < 300 && installer.fileExists(path); attempt++) {
+                        sleep(100);
+                    }
+                    if (installer.fileExists(path)) {
+                        QMessageBox.warning("upgrade.previousInstallation", appName(),
+                                            qsTr("The previous installation is still present. Finish removing it before retrying the update."));
+                        installer.setCancelled();
+                        return;
                     }
                 }
 

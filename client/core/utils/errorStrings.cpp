@@ -74,16 +74,16 @@ QString errorString(ErrorCode code) {
         errorMessage = QObject::tr("The Traceless TP profile has invalid keys, header ranges, padding or tunnel MTU.");
         break;
     case ErrorCode::Tp2UpgradeFailed:
-        errorMessage = QObject::tr("The server did not confirm the TP3 upgrade. Check the server and retry.");
+        errorMessage = QObject::tr("The server did not confirm the TP3.1 upgrade. Check the server and retry.");
         break;
     case ErrorCode::Tp2HostKeyUnavailable:
-        errorMessage = QObject::tr("Could not read the SSH host key for the TP3 upgrade.");
+        errorMessage = QObject::tr("Could not read the SSH host key for the TP3.1 upgrade.");
         break;
     case ErrorCode::Tp2HostKeyMismatch:
-        errorMessage = QObject::tr("The SSH host key changed. Verify the server identity before upgrading to TP3.");
+        errorMessage = QObject::tr("The SSH host key changed. Verify the server identity before upgrading to TP3.1.");
         break;
     case ErrorCode::Tp2UpgradeRollbackFailed:
-        errorMessage = QObject::tr("TP3 could not verify the rollback. Check the AmneziaWG interface over SSH before retrying.");
+        errorMessage = QObject::tr("TP3.1 could not verify the rollback. Check the AmneziaWG interface over SSH before retrying.");
         break;
     case(ErrorCode::XrayKeyMigrationNeedsConfirm):
         errorMessage = QObject::tr("The old XRay container will not start, so its keys cannot be preserved. "
