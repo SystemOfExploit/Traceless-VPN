@@ -10,6 +10,15 @@ Traceless installs a VPN on your server and manages the connection through the T
 
 This project is based on [Amnezia VPN](https://github.com/amnezia-vpn/amnezia-client). Amnezia remains the upstream project. Traceless is distributed under the same [GNU GPL v3.0](LICENSE).
 
+## What's new in 5.1.1.16
+
+- **XHTTP/REALITY first.** On supported desktop builds, TP3.1 can start over HTTP/2 and TLS without an initial UDP handshake. Both client profiles must be in the same server entry, the XHTTP endpoint must resolve to IPv4, and both Kill Switch modes must be off.
+- **Optional UDP handshake datagrams.** TP3.1 sends zero to three randomized datagrams before its UDP handshake.
+
+All three Windows test suites passed, and a local end-to-end test confirmed data transfer over XHTTP/REALITY.
+
+The Windows x64 installer is `Traceless_5.1.1.16_windows_x64.exe`. This build is unsigned.
+
 ## TP3.1 and AmneziaWG
 
 TP3.1 is a Traceless profile based on AmneziaWG 3.1 (`amneziawg-go` 3.1.20261116). It uses Curve25519 for key agreement and ChaCha20-Poly1305 for authenticated encryption, with a separate pre-shared key issued for every client. Traceless sets the profile parameters, issues keys, and manages the connection. [AmneziaWG 3.1 configuration](https://github.com/amnezia-vpn/amneziawg-go/blob/master/README.md#configuration) · [WireGuard cryptography](https://www.wireguard.com/protocol/)
