@@ -3,6 +3,7 @@
 #include <QDebug>
 #include <QEventLoop>
 #include <QFile>
+#include <QHostAddress>
 #include <QHostInfo>
 #include <QJsonObject>
 #include <QObject>
@@ -301,11 +302,22 @@ void VpnConnection::connectToVpn(const QString &serverId, DockerContainer contai
                         .arg(ContainerUtils::containerToString(container))
              << m_appSettingsRepository->routeMode();
 
-    m_remoteAddress = NetworkUtilities::getIPAddress(vpnConfiguration.value(configKey::hostName).toString());
+    m_remoteAddress.clear();
     m_vpnConfiguration = vpnConfiguration;
 
 #ifdef AMNEZIA_DESKTOP
     clearTp1Fallback();
+    const auto tp3Preferred = m_vpnConfiguration.take(QStringLiteral("tp3TcpPreferred")).toObject();
+    if (container == DockerContainer::Awg2 && !tp3Preferred.isEmpty()
+        && !m_appSettingsRepository->isKillSwitchEnabled() && !m_appSettingsRepository->isStrictKillSwitchEnabled()) {
+        const auto address = NetworkUtilities::getIPAddress(tp3Preferred.value(configKey::hostName).toString());
+        if (QHostAddress(address).protocol() == QAbstractSocket::IPv4Protocol) {
+            container = DockerContainer::Xray;
+            m_vpnConfiguration = tp3Preferred;
+            m_remoteAddress = address;
+            qInfo() << "TP3.1 selected XHTTP over TCP";
+        }
+    }
     m_activeContainer = container;
     const auto tp3Fallback = m_vpnConfiguration.take(QStringLiteral("tp3TcpFallback")).toObject();
     const auto legacyFallback = m_vpnConfiguration.take(QStringLiteral("tp1TcpFallback")).toObject();
@@ -323,6 +335,9 @@ void VpnConnection::connectToVpn(const QString &serverId, DockerContainer contai
     appendKillSwitchConfig();
 #endif
 
+    if (m_remoteAddress.isEmpty()) {
+        m_remoteAddress = NetworkUtilities::getIPAddress(m_vpnConfiguration.value(configKey::hostName).toString());
+    }
     setConnectionState(Vpn::ConnectionState::Connecting);
     appendSplitTunnelingConfig();
 

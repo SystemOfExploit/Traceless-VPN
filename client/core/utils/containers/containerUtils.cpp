@@ -151,12 +151,13 @@ QMap<DockerContainer, QString> ContainerUtils::containerDetailedDescriptions()
           QObject::tr("TP3.1 protects traffic between your device and your VPN server with the WireGuard cryptographic protocol, "
                       "including ChaCha20-Poly1305 and a separate pre-shared key for each client. "
                       "Each server uses cryptographically protected packet headers, random packet trailers, "
-                      "limited content padding, and a randomized handshake prelude.\n"
+                      "limited content padding, and an optional randomized handshake prelude.\n"
                       "\nFeatures\n\n"
                       "* Connects over UDP with MTU tuning for low overhead\n"
                       "* Uses AWG 3.1 header protection, content padding, and random trailers\n"
                       "* Rotates encryption keys more frequently while keeping cookie-based flood protection enabled\n"
-                      "* Supports TCP fallback on desktop when XRay REALITY is configured on the same server and both Kill Switch modes are off\n"
+                      "* Prefers XRay REALITY over XHTTP on desktop when both profiles are configured and both Kill Switch modes are off\n"
+                      "* Supports TCP fallback with a RAW/REALITY profile\n"
                       "* No VPN protocol can be guaranteed to be impossible to block") },
         { DockerContainer::Xray,
           QObject::tr("REALITY is an innovative protocol developed by the creators of XRay, designed specifically to combat high levels of internet censorship. "

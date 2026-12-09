@@ -6889,6 +6889,28 @@ Features
 * В настольном клиенте поддерживает резерв по TCP, если на том же сервере настроен XRay REALITY и оба режима Kill Switch выключены</translation>
     </message>
     <message>
+        <source>TP3.1 protects traffic between your device and your VPN server with the WireGuard cryptographic protocol, including ChaCha20-Poly1305 and a separate pre-shared key for each client. Each server uses cryptographically protected packet headers, random packet trailers, limited content padding, and an optional randomized handshake prelude.
+
+Features
+
+* Connects over UDP with MTU tuning for low overhead
+* Uses AWG 3.1 header protection, content padding, and random trailers
+* Rotates encryption keys more frequently while keeping cookie-based flood protection enabled
+* Prefers XRay REALITY over XHTTP on desktop when both profiles are configured and both Kill Switch modes are off
+* Supports TCP fallback with a RAW/REALITY profile
+* No VPN protocol can be guaranteed to be impossible to block</source>
+        <translation>TP3.1 защищает трафик между вашим устройством и VPN-сервером с помощью криптографии WireGuard, включая ChaCha20-Poly1305 и отдельный предварительно согласованный ключ для каждого клиента. Заголовки пакетов защищены криптографически. Дополнение пакетов и число служебных датаграмм перед рукопожатием варьируются.
+
+Возможности
+
+* Подключение по UDP с автоматической настройкой MTU
+* Защита заголовков, дополнение данных и случайные хвосты пакетов из AWG 3.1
+* Частая ротация ключей и защита от перегрузки с помощью cookie
+* Приоритет Xray XHTTP/REALITY в настольном клиенте, когда настроены оба профиля и выключены оба режима Kill Switch
+* Резерв по TCP при наличии профиля RAW/REALITY
+* Возможность блокировки сохраняется</translation>
+    </message>
+    <message>
         <location filename="../core/utils/containers/containerUtils.cpp" line="163"/>
         <source>REALITY is an innovative protocol developed by the creators of XRay, designed specifically to combat high levels of internet censorship. REALITY identifies censorship systems during the TLS handshake, redirecting suspicious traffic seamlessly to legitimate websites like google.com while providing genuine TLS certificates. This allows VPN traffic to blend indistinguishably with regular web traffic without special configuration.
 Unlike older protocols such as VMess, VLESS, and XTLS-Vision, REALITY incorporates an advanced built-in &quot;friend-or-foe&quot; detection mechanism, effectively protecting against DPI and other traffic analysis methods.

@@ -17,18 +17,18 @@ TP3.1 is a Traceless profile based on AmneziaWG 3.1 (`amneziawg-go` 3.1.20261116
 | Capability | AmneziaWG 3.1 | TP3.1 in Traceless |
 | --- | --- | --- |
 | Packet headers | Configurable H1–H4 ranges and optional header protection | Uses the standard H1–H4 values with mandatory cryptographic header protection, as recommended by AmneziaWG 3.1. Header protection is required and validated. |
-| Handshake obfuscation | Supports I1–I5 special junk packets | For each connection, Traceless builds a fresh prelude of 1–3 random UDP datagrams, each 32–192 bytes. With stock settings, this replaces the separate junk train. Random trailers still vary the actual AWG handshake size. |
+| Handshake obfuscation | Supports I1–I5 special junk packets | Each UDP session chooses zero to three random prelude datagrams of 32–192 bytes each. The actual AWG handshake size still varies when RandomTrailers is enabled. |
 | Client keys | Supports a separate PSK for each peer | Traceless generates a separate PSK when it issues each client profile. |
 | Packet sizes | Supports configurable padding | Content padding of 0–8 bytes keeps overhead low while randomizing sizes. The client calculates the tunnel MTU from the network interface MTU, whether the outer tunnel uses IPv4 or IPv6, and the TP3.1 overhead, reducing fragmentation. |
 | Handshake timing | Configurable retry interval and attempt count | The retry interval is 2–3 seconds, with a budget of 8–12 AWG handshake attempts. RekeyAfter 80–100 s and RejectAfter 120–150 s control key lifetime. Cookie-based flood protection stays enabled. |
-| Fallback connection | The AmneziaWG tunnel uses UDP | On supported desktop builds, TP3.1 can switch to Xray VLESS with REALITY over TCP using XHTTP or RAW. |
+| Transport choice | The AmneziaWG tunnel uses UDP | On supported desktop builds, TP3.1 prefers a configured Xray XHTTP/REALITY connection. RAW/REALITY is available as a TCP fallback after an unsuccessful UDP handshake. |
 
-**TCP fallback.** On the same Traceless server, configure **Xray → XHTTP → REALITY** alongside TP3.1 and make sure the client has a profile for both. XHTTP with REALITY uses HTTP/2 over TCP. An existing RAW/REALITY profile also works. With both Kill Switch modes off, the client tries TP3.1 over UDP first and begins switching after 5 seconds without a handshake.
+Configure **Xray → XHTTP → REALITY** alongside TP3.1 and make sure the same server entry contains both client profiles. With both Kill Switch modes off, Traceless connects directly via XHTTP over TLS and HTTP/2 without starting an AWG session. This requires an IPv4 endpoint and a single XHTTP outbound with a shared transport for uploads and downloads. With a RAW/REALITY profile, Traceless starts with AWG and attempts TCP after five seconds without a handshake. An IP-level block can affect both transports if they share the same address.
 
 ## Updating an existing Windows installation
 
-1. Disconnect the VPN and close Traceless. Run `Traceless_5.1.1.15_windows_x64.exe` and confirm replacement of the previous installation when prompted.
-2. Reopen Traceless and check **About Traceless** for app version **5.1.1.15** and protocol **TP3.1**.
+1. Disconnect the VPN and close Traceless. Run `Traceless_5.1.1.16_windows_x64.exe` and confirm replacement of the previous installation when prompted.
+2. Reopen Traceless and check **About Traceless** for app version **5.1.1.16** and protocol **TP3.1**.
 3. Connect using your existing TP3 profile. The updated client applies TP3.1 automatically and reuses the saved server address, port and keys. No SSH, server reinstall or profile reissue is required for an existing TP3 server.
 
 ## What is new in 5.1.1.13

@@ -223,13 +223,13 @@ ErrorCode ConnectionController::prepareConnection(const QString &serverId,
     if (container == DockerContainer::Awg2 && awg && awg->isTraceless()
         && !m_appSettingsRepository->isKillSwitchEnabled() && !m_appSettingsRepository->isStrictKillSwitchEnabled()
         && isContainerSupported(DockerContainer::Xray)) {
-        ContainerConfig fallback;
+        ContainerConfig xrayContainer;
         if (const auto admin = m_serversRepository->selfHostedAdminConfig(serverId); admin) {
-            fallback = admin->containerConfig(DockerContainer::Xray);
+            xrayContainer = admin->containerConfig(DockerContainer::Xray);
         } else if (const auto user = m_serversRepository->selfHostedUserConfig(serverId); user) {
-            fallback = user->containerConfig(DockerContainer::Xray);
+            xrayContainer = user->containerConfig(DockerContainer::Xray);
         }
-        const auto *xray = fallback.getXrayProtocolConfig();
+        const auto *xray = xrayContainer.getXrayProtocolConfig();
         if (xray && xray->hasClientConfig()) {
             namespace px = protocols::xray;
             const auto settings = QJsonDocument::fromJson(xray->clientConfig->nativeConfig.toUtf8()).object();
@@ -240,17 +240,27 @@ ErrorCode ConnectionController::prepareConnection(const QString &serverId,
             const bool tp3 = awg->isTp3();
             const auto xhttp = stream.value(px::xhttpSettings).toObject();
             const auto downloadSettings = QStringLiteral("downloadSettings");
-            // REALITY uses HTTP/2 for XHTTP. Separate download settings can select a different transport.
-            const bool xhttpOverTcp = tp3 && network == QLatin1String(px::transportXhttp)
-                    && !xhttp.contains(downloadSettings)
-                    && !xhttp.value(QStringLiteral("extra")).toObject().contains(downloadSettings);
-            const bool tcpTransport = network == QLatin1String(px::networkTcp)
-                    || network == QLatin1String(px::transportRaw) || xhttpOverTcp;
-            if (outbound.value(px::protocol).toString() == QLatin1String(px::protocolVless) && tcpTransport
+            if (outbound.value(px::protocol).toString() == QLatin1String(px::protocolVless)
                 && stream.value(px::security).toString() == QLatin1String(px::securityReality)) {
-                const auto fallbackKey = tp3 ? QStringLiteral("tp3TcpFallback") : QStringLiteral("tp1TcpFallback");
-                vpnConfiguration.insert(fallbackKey,
-                        createConnectionConfiguration(dns, false, hostName, description, configVersion, fallback, DockerContainer::Xray));
+                const bool xhttpOverTcp = tp3 && network == QLatin1String(px::transportXhttp)
+                        && !xhttp.contains(downloadSettings)
+                        && !xhttp.value(QStringLiteral("extra")).toObject().contains(downloadSettings);
+                const bool directXhttp = xhttpOverTcp && outbounds.size() == 1
+                        && !outbound.contains(QStringLiteral("proxySettings"))
+                        && !stream.value(QStringLiteral("sockopt")).toObject().contains(QStringLiteral("dialerProxy"));
+                if (directXhttp) {
+                    const auto inputs = XrayClientOutboundInputs::fromClientNativeJson(settings);
+                    if (inputs && !inputs->realityPublicKey.isEmpty()) {
+                        vpnConfiguration.insert(QStringLiteral("tp3TcpPreferred"),
+                                createConnectionConfiguration(dns, false, inputs->serverAddress, description, configVersion,
+                                                              xrayContainer, DockerContainer::Xray));
+                    }
+                } else if (network == QLatin1String(px::networkTcp) || network == QLatin1String(px::transportRaw) || xhttpOverTcp) {
+                    const auto fallbackKey = tp3 ? QStringLiteral("tp3TcpFallback") : QStringLiteral("tp1TcpFallback");
+                    vpnConfiguration.insert(fallbackKey,
+                            createConnectionConfiguration(dns, false, hostName, description, configVersion,
+                                                          xrayContainer, DockerContainer::Xray));
+                }
             }
         }
     }

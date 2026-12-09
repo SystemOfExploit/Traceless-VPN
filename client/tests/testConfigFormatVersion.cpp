@@ -157,7 +157,7 @@ private slots:
         QVERIFY(vars.contains({ QStringLiteral("$TRACELESS_PROFILE"), QStringLiteral("TP3") }));
         QVERIFY(vars.contains({ QStringLiteral("$PERSISTENT_KEEPALIVE"), QStringLiteral("15-24") }));
         const int firstPaddingPacketSize = tp3PaddingPacketSize(server.specialJunk1);
-        QVERIFY(firstPaddingPacketSize >= 32 && firstPaddingPacketSize <= 192);
+        QVERIFY(server.specialJunk1.isEmpty() || (firstPaddingPacketSize >= 32 && firstPaddingPacketSize <= 192));
         QVERIFY(server.specialJunk4.isEmpty());
         QVERIFY(server.specialJunk5.isEmpty());
         QVERIFY(vars.contains({ QStringLiteral("$SPECIAL_JUNK_1"), server.specialJunk1 }));
@@ -329,17 +329,19 @@ private slots:
         QCOMPARE(client.value(configKey::maxHandshakeAttempts).toString(), QStringLiteral("8-12"));
         QCOMPARE(client.value(configKey::contentPaddingAddition).toString(), QStringLiteral("0-8"));
         QCOMPARE(client.value(configKey::randomTrailers).toString(), QStringLiteral("off"));
-        const int firstPaddingPacketSize = tp3PaddingPacketSize(client.value(configKey::specialJunk1).toString());
-        QVERIFY(firstPaddingPacketSize >= 32 && firstPaddingPacketSize <= 192);
+        const QString firstPacket = client.value(configKey::specialJunk1).toString();
+        const int firstPaddingPacketSize = tp3PaddingPacketSize(firstPacket);
+        QVERIFY(firstPacket.isEmpty() || (firstPaddingPacketSize >= 32 && firstPaddingPacketSize <= 192));
         QCOMPARE(client.value(configKey::persistentKeepAlive).toString(), QStringLiteral("15-24"));
 
         QCOMPARE(client.value(configKey::junkPacketCount).toString(), QStringLiteral("0"));
     }
 
-    void testTp3CamouflageChangesEverySession()
+    void testTp3CamouflageCanSkipThePrelude()
     {
         QRandomGenerator rng(7);
         QSet<QStringList> seenChains;
+        QSet<int> seenPacketCounts;
         for (int n = 0; n < 64; ++n) {
             const QStringList packets = AwgProtocolConfig::makeTp3Camouflage(&rng);
             QCOMPARE(packets.size(), 5);
@@ -357,11 +359,13 @@ private slots:
                 totalBytes += size;
                 ++sent;
             }
-            QVERIFY(sent >= 1 && sent <= 3);
+            QVERIFY(sent <= 3);
             QVERIFY(totalBytes <= 576);
             seenChains.insert(packets);
+            seenPacketCounts.insert(sent);
         }
         QVERIFY(seenChains.size() > 40);
+        QCOMPARE(seenPacketCounts, (QSet<int>{ 0, 1, 2, 3 }));
 
         QJsonObject legacyStock;
         legacyStock[configKey::junkPacketCount] = QStringLiteral("4");
@@ -370,8 +374,9 @@ private slots:
         legacyStock[configKey::specialJunk1] = QStringLiteral("<b 0xc300000001><r 1000><r 200>");
         AwgProtocolConfig::tuneTp3Session(legacyStock);
         QCOMPARE(legacyStock.value(configKey::junkPacketCount).toString(), QStringLiteral("0"));
-        const int refreshedSize = tp3PaddingPacketSize(legacyStock.value(configKey::specialJunk1).toString());
-        QVERIFY(refreshedSize >= 32 && refreshedSize <= 192);
+        const QString refreshedPacket = legacyStock.value(configKey::specialJunk1).toString();
+        const int refreshedSize = tp3PaddingPacketSize(refreshedPacket);
+        QVERIFY(refreshedPacket.isEmpty() || (refreshedSize >= 32 && refreshedSize <= 192));
 
         QJsonObject custom;
         custom[configKey::specialJunk1] = QStringLiteral("<r 12>");
@@ -386,13 +391,15 @@ private slots:
     }
 
 #ifdef AMNEZIA_DESKTOP
-    void testTp1FallbackRequiresApprovedTransportAndDisabledKillSwitch()
+    void testTracelessTcpRequiresSupportedTransportAndDisabledKillSwitch()
     {
         AwgInstaller awgInstaller;
         XrayInstaller xrayInstaller;
         ContainerConfig awg = awgInstaller.generateConfig(DockerContainer::Awg2, 51820, TransportProto::Udp);
         awg.getAwgProtocolConfig()->serverConfig.tracelessProfile.clear();
+        awg.getAwgProtocolConfig()->serverConfig.contentPaddingAddition = protocols::awg::tp1ContentPadding;
         awg.getAwgProtocolConfig()->serverConfig.maxHandshakeAttempts = protocols::awg::tp1MaxHandshakeAttempts;
+        QVERIFY(awg.getAwgProtocolConfig()->isTp1());
         ContainerConfig xray = xrayInstaller.generateConfig(DockerContainer::Xray, 443, TransportProto::Tcp);
         auto *xrayConfig = xray.getXrayProtocolConfig();
         QVERIFY(xrayConfig);
@@ -439,17 +446,23 @@ private slots:
         QVERIFY(!configuration.contains(fallback));
 
         const auto configureXray = [&](const QString &streamSettings) {
-            client.nativeConfig = QStringLiteral(R"({"outbounds":[{"protocol":"vless","streamSettings":%1}]})").arg(streamSettings);
+            client.nativeConfig = QStringLiteral(
+                    R"({"outbounds":[{"protocol":"vless","settings":{"vnext":[{"address":"192.0.2.8","port":443,)"
+                    R"("users":[{"id":"7cd8b753-a6c6-40a4-b7bd-8d76e1cc3faa"}]}]},"streamSettings":%1}]})")
+                                          .arg(streamSettings);
             xrayConfig->setClientConfig(client);
             server.updateContainerConfig(xray.container, xray);
             servers->editServer(id, server.toJson(), serverConfigUtils::ConfigType::SelfHostedAdmin);
         };
-        const auto xhttpReality = QStringLiteral(R"({"network":"xhttp","security":"reality","xhttpSettings":{"path":"/"}})");
+        const auto xhttpReality = QStringLiteral(
+                R"({"network":"xhttp","security":"reality","realitySettings":{"publicKey":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"},"xhttpSettings":{"path":"/"}})");
         const auto tp3Fallback = QStringLiteral("tp3TcpFallback");
+        const auto tp3Preferred = QStringLiteral("tp3TcpPreferred");
         configureXray(xhttpReality);
         QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
         QVERIFY(!configuration.contains(fallback));
         QVERIFY(!configuration.contains(tp3Fallback));
+        QVERIFY(!configuration.contains(tp3Preferred));
 
         awg = awgInstaller.generateConfig(DockerContainer::Awg2, 51820, TransportProto::Udp);
         auto *tp3 = awg.getAwgProtocolConfig();
@@ -463,20 +476,35 @@ private slots:
         server.updateContainerConfig(awg.container, awg);
         configureXray(xhttpReality);
         QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
-        QCOMPARE(configuration.value(tp3Fallback).toObject().value(configKey::vpnProto).toString(), QStringLiteral("xray"));
+        const auto preferred = configuration.value(tp3Preferred).toObject();
+        QCOMPARE(preferred.value(configKey::vpnProto).toString(), QStringLiteral("xray"));
+        QCOMPARE(preferred.value(configKey::hostName).toString(), QStringLiteral("192.0.2.8"));
+        QVERIFY(!configuration.contains(tp3Fallback));
         QVERIFY(!configuration.contains(fallback));
 
         settings->setStrictKillSwitchEnabled(true);
         QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
-        QVERIFY(!configuration.contains(tp3Fallback));
+        QVERIFY(!configuration.contains(tp3Preferred));
         settings->setStrictKillSwitchEnabled(false);
+        settings->setKillSwitchEnabled(true);
+        QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
+        QVERIFY(!configuration.contains(tp3Preferred));
+        settings->setKillSwitchEnabled(false);
         configureXray(QStringLiteral(R"({"network":"xhttp","security":"tls","xhttpSettings":{"path":"/"}})"));
         QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
-        QVERIFY(!configuration.contains(tp3Fallback));
-        configureXray(QStringLiteral(
-                R"({"network":"xhttp","security":"reality","xhttpSettings":{"extra":{"downloadSettings":{}}}})"));
+        QVERIFY(!configuration.contains(tp3Preferred));
+        QString separateDownload = xhttpReality;
+        separateDownload.replace(QStringLiteral(R"("path":"/")"), QStringLiteral(R"("path":"/","extra":{"downloadSettings":{}})"));
+        configureXray(separateDownload);
         QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
-        QVERIFY(!configuration.contains(tp3Fallback));
+        QVERIFY(!configuration.contains(tp3Preferred));
+        configureXray(QStringLiteral(R"({"network":"xhttp","security":"reality","xhttpSettings":{"path":"/"}})"));
+        QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
+        QVERIFY(!configuration.contains(tp3Preferred));
+        configureXray(QStringLiteral(R"({"network":"raw","security":"reality"})"));
+        QCOMPARE(controller.prepareConnection(id, configuration, container), ErrorCode::NoError);
+        QVERIFY(!configuration.contains(tp3Preferred));
+        QCOMPARE(configuration.value(tp3Fallback).toObject().value(configKey::vpnProto).toString(), QStringLiteral("xray"));
     }
 #endif
 

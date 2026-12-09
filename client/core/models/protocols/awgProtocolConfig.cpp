@@ -661,8 +661,6 @@ void AwgProtocolConfig::tuneTp3Session(QJsonObject &client)
             && value(configKey::junkPacketMinSize) == QLatin1String(protocols::awg::tp3JunkPacketMinSize)
             && value(configKey::junkPacketMaxSize) == QLatin1String(protocols::awg::tp3JunkPacketMaxSize);
     if (stockJunk) {
-        // AWG sends both I-packets and Jc packets before every initiation, including retries.
-        // The generated I-packets already provide a variable prelude.
         client[configKey::junkPacketCount] = QStringLiteral("0");
     }
 }
@@ -673,7 +671,7 @@ QStringList AwgProtocolConfig::makeTp3Camouflage(QRandomGenerator *rng)
         rng = QRandomGenerator::global();
     }
 
-    const int packetCount = rng->bounded(1, 4);
+    const int packetCount = rng->bounded(4);
     QStringList packets(5);
     for (int i = 0; i < packetCount; ++i) {
         const int payloadSize = rng->bounded(32, 193);
